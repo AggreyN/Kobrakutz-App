@@ -1,8 +1,8 @@
 // Public settings for the app. Safe to be seen by anyone: the publishable key
 // can't read your tables (they're locked), it only lets people sign in.
 window.KK = {
-  SUPABASE_URL: "https://YOUR-PROJECT-ID.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_YOUR-KEY",
+  SUPABASE_URL: "https://dnrrljsmkjzywqeoyaxl.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_VzY8ked7lgrfIk4e2OZCVQ_wAi65jbv",
 
   ADMIN_EMAIL: "kobraklipss@gmail.com",   // shows the Admin link (the server double-checks)
   CONTACT_EMAIL: "kobraklipss@gmail.com",
