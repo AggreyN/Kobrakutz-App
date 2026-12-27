@@ -1,0 +1,84 @@
+// POST  /api/bookings -> book { service_id, date, start_time, location_type, address, notes }
+// PATCH /api/bookings -> cancel your booking { id }
+import { db } from "../lib/supabase.js";
+import { route, check, body, HttpError } from "../lib/http.js";
+import { requireUser } from "../lib/auth.js";
+import { loadContext, getService, daySlots } from "../lib/schedule.js";
+import { isValidDate, isValidTime, toMinutes, toTime, nowInTZ, minutesUntil } from "../lib/time.js";
+import { sendMail } from "../lib/mail.js";
+import { prettyDate, prettyTime } from "../lib/format.js";
+
+export default route({
+  POST: async (req) => {
+    const user = await requireUser(req);
+    const input = body(req);
+    const profile = check(await db.from("profiles").select("*").eq("id", user.id).maybeSingle());
+    if (!profile?.full_name || !profile?.phone) throw new HttpError(400, "Add your name and phone number first.");
+
+    const service = await getService(Number(input.service_id));
+    if (!service) throw new HttpError(400, "That service isn't available.");
+    if (!isValidDate(input.date) || !isValidTime(input.start_time)) throw new HttpError(400, "Pick a day and time.");
+    const house = input.location_type === "house";
+    const address = String(input.address || "").trim().slice(0, 200);
+    if (house && address.length < 6) throw new HttpError(400, "Enter the address for your house call.");
+
+    const ctx = await loadContext(input.date, input.date);
+    const today = nowInTZ().date;
+    const upcoming = check(
+      await db.from("bookings").select("id", { count: "exact" }).eq("user_id", user.id).eq("status", "booked").gte("booking_date", today)
+    );
+    if (upcoming.length >= Number(ctx.settings.max_upcoming_per_client)) {
+      throw new HttpError(400, `You already have ${upcoming.length} upcoming cuts booked. Cancel one or wait until after your next cut.`);
+    }
+
+    // Re-check the slot right before saving, so two people can't grab the same time
+    const day = daySlots(input.date, service.duration_minutes, ctx, ctx.bookingsByDate[input.date] || []);
+    if (!day.slots.some((s) => s.time === input.start_time && s.status === "open")) {
+      throw new HttpError(409, "That time was just taken. Please pick another one.");
+    }
+
+    const fee = house ? Number(ctx.settings.house_call_fee) : 0;
+    const inserted = await db.from("bookings").insert({
+      user_id: user.id,
+      service_id: service.id,
+      booking_date: input.date,
+      start_time: input.start_time,
+      end_time: toTime(toMinutes(input.start_time) + service.duration_minutes),
+      location_type: house ? "house" : "shop",
+      address: house ? address : null,
+      price: service.price,
+      house_call_fee: fee,
+      total_price: Number(service.price) + fee,
+      notes: String(input.notes || "").trim().slice(0, 300) || null,
+    }).select().single();
+    // 23P01 = overlaps another booking that was saved a moment earlier
+    if (inserted.error?.code === "23P01") throw new HttpError(409, "That time was just taken. Please pick another one.");
+    const booking = check(inserted, "Could not save your booking");
+
+    const when = `${prettyDate(booking.booking_date)} at ${prettyTime(booking.start_time)}`;
+    const where = house ? `House call: ${address}` : (ctx.settings.shop_address ? `At: ${ctx.settings.shop_address}` : "At Kobra's place (address in the app)");
+    await Promise.all([
+      sendMail(user.email, `You're booked: ${service.name}, ${when}`,
+        `Hi ${profile.full_name.split(" ")[0]},\n\nYou're booked for a ${service.name} on ${when}.\n${where}\nTotal: $${booking.total_price} (Cash, Cash App, or Zelle)\n\nNeed to cancel? Open the app and go to My cuts.\n\nKobrakutz`),
+      sendMail(process.env.ADMIN_EMAIL, `New booking: ${profile.full_name}, ${when}`,
+        `${profile.full_name} booked a ${service.name} on ${when}.\n${where}\nPhone: ${profile.phone}\nEmail: ${user.email}\nTotal: $${booking.total_price}${booking.notes ? `\nNotes: ${booking.notes}` : ""}`),
+    ]);
+
+    return { booking, shop_address: house ? null : ctx.settings.shop_address || "" };
+  },
+
+  PATCH: async (req) => {
+    const user = await requireUser(req);
+    const { id } = body(req);
+    const booking = check(await db.from("bookings").select("*, services(name)").eq("id", Number(id)).eq("user_id", user.id).maybeSingle());
+    if (!booking || booking.status !== "booked") throw new HttpError(404, "Booking not found.");
+    const ctx = await loadContext(booking.booking_date, booking.booking_date);
+    if (minutesUntil(booking.booking_date, booking.start_time) < Number(ctx.settings.cancel_hours) * 60) {
+      throw new HttpError(400, `Cuts can't be cancelled in the app less than ${ctx.settings.cancel_hours} hours before. Text Kobra instead.`);
+    }
+    check(await db.from("bookings").update({ status: "cancelled" }).eq("id", booking.id), "Could not cancel");
+    await sendMail(process.env.ADMIN_EMAIL, `Cancelled: ${prettyDate(booking.booking_date)} at ${prettyTime(booking.start_time)}`,
+      `A client cancelled their ${booking.services?.name} on ${prettyDate(booking.booking_date)} at ${prettyTime(booking.start_time)}. That time is open again.`);
+    return { ok: true };
+  },
+});
