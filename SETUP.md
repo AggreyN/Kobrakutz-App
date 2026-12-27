@@ -8,7 +8,7 @@ You'll set up four free accounts' worth of things:
 | --- | --- | --- |
 | GitHub | Holds the code | Free |
 | Supabase | Database + sign-in codes | Free |
-| Gmail (your Kobra Klips account) | Sends sign-in codes and booking emails | Free |
+| Gmail (your Kobrakutz account) | Sends sign-in codes and booking emails | Free |
 | Vercel | Puts the app online at a link | Free |
 
 ---
@@ -41,10 +41,10 @@ On GitHub, open `js/config.js`, click the pencil, paste your Project URL and pub
 
 ## 4. Let Supabase email sign-in codes from your Gmail
 
-Supabase's built-in email only sends to people on your Supabase team, so clients wouldn't get their codes. You fix that by sending through your Kobra Klips Gmail.
+Supabase's built-in email only sends to people on your Supabase team, so clients wouldn't get their codes. You fix that by sending through your Kobrakutz Gmail.
 
 **4a. Make a Gmail App Password**
-1. Sign in to Google as **kobraklipss@gmail.com** and go to **Manage your Google Account → Security**.
+1. Sign in to Google as **kobrakutzzz@gmail.com** and go to **Manage your Google Account → Security**.
 2. Turn on **2-Step Verification** if it's off. App passwords require it.
 3. Search the settings for **App passwords**, create one named `Kobrakutz`, and copy the 16-letter password. You'll only see it once.
 
@@ -53,11 +53,11 @@ In Supabase, go to **Authentication → Emails → SMTP Settings**, turn on **En
 
 | Field | Value |
 | --- | --- |
-| Sender email | kobraklipss@gmail.com |
+| Sender email | kobrakutzzz@gmail.com |
 | Sender name | Kobrakutz |
 | Host | smtp.gmail.com |
 | Port | 465 |
-| Username | kobraklipss@gmail.com |
+| Username | kobrakutzzz@gmail.com |
 | Password | the 16-letter app password |
 
 Click **Save**.
@@ -88,8 +88,8 @@ Go to **Authentication → Sign In / Providers → Email** and make sure **Confi
 | --- | --- |
 | `SUPABASE_URL` | your Project URL |
 | `SUPABASE_SECRET_KEY` | your `sb_secret_...` key |
-| `ADMIN_EMAIL` | `kobraklipss@gmail.com` |
-| `GMAIL_USER` | `kobraklipss@gmail.com` |
+| `ADMIN_EMAIL` | `kobrakutzzz@gmail.com` |
+| `GMAIL_USER` | `kobrakutzzz@gmail.com` |
 | `GMAIL_APP_PASSWORD` | the 16-letter app password |
 
 The two `GMAIL_` values turn on booking confirmation emails, to the client and to you. Without them, booking still works; nobody gets an email.
@@ -100,7 +100,7 @@ The two `GMAIL_` values turn on booking confirmation emails, to the client and t
 
 Do this right after deploying, before you share the link.
 
-1. Open your link, tap **My cuts**, and sign in with **kobraklipss@gmail.com**.
+1. Open your link, tap **My cuts**, and sign in with **kobrakutzzz@gmail.com**.
 2. Enter your name and phone number. An **Admin** button appears.
 3. In **Admin → Hours & setup**:
    - Set your **real weekly hours**. The starting hours are placeholders.
@@ -149,7 +149,7 @@ The app collects every client's phone number now. To switch sign-in codes from e
 | Clients don't get a code | Check step 4b. Also look in spam. |
 | The email has a link, not a code | Step 4c: both templates need `{{ .Token }}`. |
 | "Email rate limit exceeded" | **Authentication → Rate Limits**: raise "emails per hour". |
-| Admin page says "Admins only" | Sign out, sign in again with an emailed code as exactly kobraklipss@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
+| Admin page says "Admins only" | Sign out, sign in again with an emailed code as exactly kobrakutzzz@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
 | `permission denied` in Vercel logs | The `grant` lines in `schema.sql` didn't run. Run that part again in the SQL Editor. |
 | Two people still got the same time | You set up the database before the calendar update. Run `supabase/update-1.sql` once in the SQL Editor. |
 | Someone has more upcoming cuts than your limit | You set up the database before the limit update. Run `supabase/update-2.sql` once in the SQL Editor. |
