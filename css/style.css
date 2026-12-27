@@ -319,3 +319,14 @@ footer.site a { color: var(--muted); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .check path { stroke-dashoffset: 0; }
 }
+
+/* ----- end of About: quote, signature, social logos ----- */
+.quote { margin: 32px 0 0; text-align: center; font-size: clamp(2rem, 8.7vw, 2.7rem); line-height: 1.2; color: var(--gold-deep); text-wrap: balance; }
+.signature.script { margin: 14px 0 0; text-align: center; font-size: 3.1rem; line-height: 1.2; color: var(--sage-800); }
+.socials { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.socials a { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; color: var(--sage-800); }
+.socials a:hover { color: var(--gold-deep); }
+.socials a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.social-icon { width: 28px; height: 28px; background: currentColor; }
+.social-icon.instagram { -webkit-mask: url("/icons/instagram.svg") center / contain no-repeat; mask: url("/icons/instagram.svg") center / contain no-repeat; }
+.social-icon.tiktok { -webkit-mask: url("/icons/tiktok.svg") center / contain no-repeat; mask: url("/icons/tiktok.svg") center / contain no-repeat; }
