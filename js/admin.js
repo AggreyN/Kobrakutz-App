@@ -45,9 +45,9 @@ function openTab(name) {
 
 async function act(body, message) {
   try {
-    await api("/api/admin", { method: "POST", body });
+    const result = await api("/api/admin", { method: "POST", body });
     Haptics.success();
-    if (message) toast(message);
+    if (message) toast(typeof message === "function" ? message(result) : message);
     return true;
   } catch (e) {
     Haptics.error();
@@ -98,7 +98,10 @@ function bookingCard(b) {
 function wireStatusButtons(reload) {
   panel.querySelectorAll("[data-status]").forEach((btn) => btn.addEventListener("click", async () => {
     const labels = { completed: "Marked done", no_show: "Marked no-show", cancelled: "Cancelled", booked: "Reopened" };
-    if (await act({ action: "set_status", id: Number(btn.dataset.id), status: btn.dataset.status }, labels[btn.dataset.status])) reload();
+    const status = btn.dataset.status;
+    if (status === "cancelled" && !confirm("Cancel this cut? If it's still coming up, the client gets an email.")) return;
+    const message = ({ emailed }) => labels[status] + (emailed === true ? ". Client emailed." : emailed === false ? ". Email didn't send, so text them." : "");
+    if (await act({ action: "set_status", id: Number(btn.dataset.id), status }, message)) reload();
   }));
 }
 
@@ -242,7 +245,7 @@ async function setup() {
         <h2 id="offTitle">Days off</h2>
         <p class="muted small">Block a whole day, like a trip or an event.</p>
         <div class="row"><input type="date" id="offDate" min="${todayNY()}" style="flex:1;min-width:150px" aria-label="Day off">
-          <input id="offNote" placeholder="Reason (optional)" style="flex:1;min-width:150px" aria-label="Reason"></div>
+          <input id="offNote" placeholder="Reason (only you see this)" style="flex:1;min-width:150px" aria-label="Reason, only you see this"></div>
         <button class="btn ghost" type="button" id="addOff">Block this day</button>
         <div class="list">${timeOff.length ? timeOff.map((t) => `
           <div class="spread small" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><strong>${fmtDate(t.off_date, { weekday: "short", month: "short", day: "numeric" })}</strong>${t.note ? ` · ${esc(t.note)}` : ""}</span>
@@ -300,7 +303,19 @@ async function setup() {
 
   $("addOff").addEventListener("click", async () => {
     if (!$("offDate").value) { Haptics.warn(); toast("Pick a date first"); return; }
-    if (await act({ action: "add_time_off", date: $("offDate").value, note: $("offNote").value }, "Day blocked")) setup();
+    const body = { action: "add_time_off", date: $("offDate").value, note: $("offNote").value };
+    try {
+      await api("/api/admin", { method: "POST", body });
+      Haptics.success();
+      toast("Day blocked");
+      setup();
+    } catch (e) {
+      Haptics.warn();
+      if (e.status !== 409) return toast(e.message);
+      // Cuts already booked that day: blocking stops new ones but leaves these
+      if (!confirm(`${e.message}\n\nBlocking the day stops new bookings but keeps these. Cancel them in Bookings if you can't make it.\n\nBlock the day anyway?`)) return;
+      if (await act({ ...body, confirmed: true }, "Day blocked. Booked cuts are still on.")) setup();
+    }
   });
   panel.querySelectorAll("[data-unblock]").forEach((b) => b.addEventListener("click", async () => {
     if (await act({ action: "remove_time_off", id: Number(b.dataset.unblock) }, "Day unblocked")) setup();

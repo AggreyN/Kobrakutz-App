@@ -5,7 +5,9 @@ import { db } from "../lib/supabase.js";
 import { route, check, body, HttpError } from "../lib/http.js";
 import { requireAdmin } from "../lib/auth.js";
 import { getSettings, DEFAULTS } from "../lib/settings.js";
-import { nowInTZ, addDays, dayOfWeek, isValidDate, isValidTime, toMinutes } from "../lib/time.js";
+import { nowInTZ, addDays, dayOfWeek, isValidDate, isValidTime, toMinutes, minutesUntil } from "../lib/time.js";
+import { sendMail } from "../lib/mail.js";
+import { prettyDate, prettyTime } from "../lib/format.js";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -133,9 +135,26 @@ async function setup() {
 const actions = {
   async set_status({ id, status }) {
     if (!["booked", "completed", "cancelled", "no_show"].includes(status)) throw new HttpError(400, "Unknown status");
-    const result = await db.from("bookings").update({ status }).eq("id", Number(id));
-    if (result.error?.code === "23P01") throw new HttpError(409, "Another booking has that time now.");
-    check(result, "Could not update booking");
+    const before = check(await db.from("bookings").select("status, booking_date, start_time, services(name), profiles(full_name, email)")
+      .eq("id", Number(id) || 0).maybeSingle(), "Could not load booking");
+    if (!before) throw new HttpError(404, "Booking not found.");
+    // Matching the old status too means a double tap can't email the client twice
+    const result = await db.from("bookings").update({ status }).eq("id", Number(id)).eq("status", before.status).select("id");
+    if (["23P01", "40P01"].includes(result.error?.code)) throw new HttpError(409, "Another booking has that time now.");
+    const changed = check(result, "Could not update booking").length > 0 && status !== before.status;
+
+    // Tell the client when their upcoming cut is called off or put back on
+    const cancelled = status === "cancelled";
+    const restored = before.status === "cancelled" && status === "booked";
+    if (!changed || !(cancelled || restored) || minutesUntil(before.booking_date, before.start_time) < 0) return {};
+    const what = `${before.services?.name || "cut"} on ${prettyDate(before.booking_date)} at ${prettyTime(before.start_time)}`;
+    const first = (before.profiles?.full_name || "there").split(" ")[0];
+    const emailed = await sendMail(before.profiles?.email,
+      cancelled ? `Cancelled: your ${what}` : `Back on: your ${what}`,
+      cancelled
+        ? `Hi ${first},\n\nKobra had to cancel your ${what}. You don't need to do anything.\n\nWant another time? Open the app and book a new one.\n\nKobrakutz`
+        : `Hi ${first},\n\nYour ${what} is back on. See you then.\n\nCan't make it? Open the app and go to My cuts.\n\nKobrakutz`);
+    return { emailed };
   },
 
   async save_hours({ hours }) {
@@ -151,8 +170,17 @@ const actions = {
     }
   },
 
-  async add_time_off({ date, note }) {
+  async add_time_off({ date, note, confirmed }) {
     if (!isValidDate(date)) throw new HttpError(400, "Pick a date.");
+    // Blocking a day doesn't cancel cuts already on it, so make sure Kobra knows about them first
+    if (confirmed !== true) {
+      const booked = check(await db.from("bookings").select("start_time, profiles(full_name)")
+        .eq("booking_date", date).eq("status", "booked").order("start_time"), "Could not check bookings");
+      if (booked.length) {
+        const who = booked.map((b) => `${prettyTime(b.start_time)} ${b.profiles?.full_name || "Client"}`).join(", ");
+        throw new HttpError(409, `You have ${booked.length} cut${booked.length === 1 ? "" : "s"} booked that day: ${who}.`);
+      }
+    }
     check(await db.from("time_off").upsert({ off_date: date, note: String(note || "").slice(0, 80) || null }, { onConflict: "off_date" }), "Could not block that day");
   },
 
@@ -205,7 +233,6 @@ export default route({
     const input = body(req);
     const action = actions[input.action];
     if (!action) throw new HttpError(400, "Unknown action");
-    await action(input);
-    return { ok: true };
+    return { ok: true, ...(await action(input)) };
   },
 });
