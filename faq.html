@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>FAQ & contact | Kobrakutz</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f1f4ee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kobrakutz">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Pinyon+Script&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main>
+    <div class="hero" style="padding-bottom:6px"><h1 class="script" style="font-size:3rem">FAQ</h1></div>
+
+    <div class="section">
+      <details class="faq" open><summary>How do I book?</summary>
+        <ol>
+          <li>On the <a href="index.html">Book</a> tab, choose your cut.</li>
+          <li>Pick Kobra's place or a house call.</li>
+          <li>Tap an open spot on the calendar and press <strong>Continue</strong>.</li>
+          <li>Check the details, then tap <strong>Book it</strong>.</li>
+          <li>First time? You'll sign in with a code we email you and add your name and phone number. After that you stay signed in.</li>
+        </ol>
+      </details>
+      <details class="faq"><summary>What do cuts cost?</summary><ul id="priceList"><li class="muted">Loading...</li></ul></details>
+      <details class="faq"><summary>How do I pay?</summary>
+        <p>After your cut, with cash, Cash App, or Zelle.</p>
+        <div class="pay-grid" id="payBox"></div>
+      </details>
+      <details class="faq"><summary>Do house calls cost extra?</summary><p id="houseAnswer">Yes. Pick "House call" when you book and add your address.</p></details>
+      <details class="faq"><summary>Where do I go?</summary><p>The address shows on your booking confirmation and in <a href="account.html">My cuts</a> once you've booked.</p></details>
+      <details class="faq"><summary>Can I see if Kobra is booked?</summary><p>Yes. The calendar shows taken times as <strong>Booked</strong> blocks. You won't see who booked them.</p></details>
+      <details class="faq"><summary>Why are some days closed?</summary><p>Kobra is closed on public holidays and the day before them, on his days off, and on days that are fully booked.</p></details>
+      <details class="faq"><summary>How do I cancel or reschedule?</summary><p id="cancelAnswer">Go to <a href="account.html">My cuts</a> and tap Cancel. To reschedule, cancel and book a new time. Too close to your cut to cancel in the app? Text Kobra.</p></details>
+      <details class="faq"><summary>Can I get the app on my phone?</summary>
+        <ul>
+          <li><strong>iPhone:</strong> open this site in Safari, tap the Share button, then <strong>Add to Home Screen</strong>.</li>
+          <li><strong>Android:</strong> open it in Chrome, tap the ⋮ menu, then <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+        </ul>
+      </details>
+      <details class="faq"><summary>How do I leave a review?</summary><p>After your cut is marked done, open <a href="account.html">My cuts</a> and tap <strong>Leave a review</strong>.</p></details>
+      <details class="faq"><summary>What happens to my info?</summary><p>Only Kobra sees your phone number and email. Read the <a href="privacy.html">privacy policy</a>.</p></details>
+    </div>
+
+    <section class="section card stack" id="contact" aria-labelledby="contactTitle">
+      <h2 id="contactTitle">Questions or concerns?</h2>
+      <p class="muted">Send Kobra a message. This opens your email app with it filled in.</p>
+      <form id="contactForm" class="stack" novalidate>
+        <div><label for="cName">Your name</label><input id="cName" autocomplete="name"></div>
+        <div><label for="cTopic">Topic</label>
+          <select id="cTopic"><option>Question about booking</option><option>Concern about a cut</option><option>Payment</option><option>Delete my account</option><option>Something else</option></select></div>
+        <div><label for="cMsg">Message</label><textarea id="cMsg" maxlength="1500"></textarea></div>
+        <p class="form-error" id="cError" role="alert"></p>
+        <button class="btn gold block" type="submit">Open email</button>
+      </form>
+      <div class="row"><a class="btn ghost small" id="textLink">Text Kobra</a><a class="btn ghost small" id="mailLink">Email directly</a></div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    renderChrome("faq");
+    document.getElementById("payBox").innerHTML = payButtons();
+    document.getElementById("textLink").href = `sms:${phoneLink(KK.PHONE)}`;
+    document.getElementById("mailLink").href = `mailto:${KK.CONTACT_EMAIL}`;
+    document.getElementById("contactForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("cName").value.trim();
+      const msg = document.getElementById("cMsg").value.trim();
+      if (!msg) { Haptics.warn(); document.getElementById("cError").textContent = "Write a message first."; return; }
+      const subject = `Kobrakutz: ${document.getElementById("cTopic").value}${name ? " from " + name : ""}`;
+      location.href = `mailto:${KK.CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg + (name ? "\n\n- " + name : ""))}`;
+    });
+    api("/api/config").then(({ services, settings }) => {
+      document.getElementById("priceList").innerHTML = services.map((s) => `<li><strong>${esc(s.name)}</strong>: ${money(s.price)} (about ${fmtLength(s.duration_minutes)})</li>`).join("")
+        + `<li><strong>House call</strong>: +${money(settings.house_call_fee)}</li>`;
+      document.getElementById("houseAnswer").textContent = `Yes, +${money(settings.house_call_fee)}. Pick "House call" when you book and add your address.`;
+      document.getElementById("cancelAnswer").innerHTML = `Go to <a href="account.html">My cuts</a> and tap Cancel, up to ${settings.cancel_hours} hours before your cut. To reschedule, cancel and book a new time. Closer than that? Text Kobra.`;
+    }).catch(() => {});
+  </script>
+</body>
+</html>
