@@ -19,7 +19,7 @@ async function guard() {
     await api("/api/admin?view=overview"); // throws 403 for anyone else
   } catch (e) {
     gate.classList.remove("hidden");
-    gate.innerHTML = e.status === 403
+    gate.innerHTML = e.message === "Admins only."
       ? `<h2>Admins only</h2><p class="muted">You're signed in as ${esc(s.user.email)}. Only ${esc(KK.ADMIN_EMAIL)} can open this page.</p><a class="btn ghost" href="index.html">Back to booking</a>`
       : `<h2>Couldn't load the dashboard</h2><p class="notice error">${esc(e.message)}</p>`;
     return;
@@ -46,9 +46,10 @@ function openTab(name) {
 async function act(body, message) {
   try {
     const result = await api("/api/admin", { method: "POST", body });
+    if (result.needsChoice) return result; // nothing changed yet
     Haptics.success();
     if (message) toast(typeof message === "function" ? message(result) : message);
-    return true;
+    return result;
   } catch (e) {
     Haptics.error();
     toast(e.message);
@@ -219,6 +220,35 @@ async function reviews() {
 }
 
 /* ---------- setup ---------- */
+// Blocks a day. If people are already booked, shows who and asks what to do with their cuts.
+async function blockDay(body) {
+  const result = await act(body, ({ cancelled, notEmailed }) => {
+    if (!cancelled) return "Day blocked";
+    const n = `${cancelled} cut${cancelled === 1 ? "" : "s"} cancelled`;
+    return notEmailed.length ? `Day blocked, ${n}` : `Day blocked, ${n}, and we emailed them`;
+  });
+  if (!result) return;
+  if (result.needsChoice) {
+    const n = result.needsChoice.length;
+    Haptics.warn();
+    $("offChoice").innerHTML = `<div class="notice warn stack">
+      <p><strong>${n} ${n === 1 ? "client is" : "clients are"} already booked on ${fmtDate(body.date)}:</strong></p>
+      <ul style="margin:0;padding-left:18px">${result.needsChoice.map((b) => `<li>${fmtTime(b.start_time)} · ${esc(b.name || "Client")} · ${esc(b.service)}</li>`).join("")}</ul>
+      <button class="btn danger small" type="button" data-existing="cancel">Block and cancel ${n === 1 ? "that cut" : "those cuts"}</button>
+      <button class="btn ghost small" type="button" data-existing="keep">Block, but keep ${n === 1 ? "that cut" : "those cuts"}</button>
+      <p class="small">Cancelling emails ${n === 1 ? "the client" : "each client"}.</p></div>`;
+    $("offChoice").querySelectorAll("[data-existing]").forEach((b) => b.addEventListener("click", () => {
+      $("offChoice").querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      blockDay({ ...body, existing: b.dataset.existing });
+    }));
+    return;
+  }
+  await setup();
+  if (result.notEmailed?.length) {
+    $("offChoice").innerHTML = `<p class="notice error">The email didn't send to: ${result.notEmailed.map(esc).join(", ")}. Text them so they don't show up.</p>`;
+  }
+}
+
 async function setup() {
   const { hours, timeOff, services, settings } = await api("/api/admin?view=setup");
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -247,6 +277,7 @@ async function setup() {
         <div class="row"><input type="date" id="offDate" min="${todayNY()}" style="flex:1;min-width:150px" aria-label="Day off">
           <input id="offNote" placeholder="Reason (only you see this)" style="flex:1;min-width:150px" aria-label="Reason, only you see this"></div>
         <button class="btn ghost" type="button" id="addOff">Block this day</button>
+        <div id="offChoice" role="alert"></div>
         <div class="list">${timeOff.length ? timeOff.map((t) => `
           <div class="spread small" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><strong>${fmtDate(t.off_date, { weekday: "short", month: "short", day: "numeric" })}</strong>${t.note ? ` · ${esc(t.note)}` : ""}</span>
             <button class="btn ghost small" data-unblock="${t.id}">Unblock</button></div>`).join("") : '<p class="muted small">No days blocked.</p>'}</div>
@@ -303,19 +334,7 @@ async function setup() {
 
   $("addOff").addEventListener("click", async () => {
     if (!$("offDate").value) { Haptics.warn(); toast("Pick a date first"); return; }
-    const body = { action: "add_time_off", date: $("offDate").value, note: $("offNote").value };
-    try {
-      await api("/api/admin", { method: "POST", body });
-      Haptics.success();
-      toast("Day blocked");
-      setup();
-    } catch (e) {
-      Haptics.warn();
-      if (e.status !== 409) return toast(e.message);
-      // Cuts already booked that day: blocking stops new ones but leaves these
-      if (!confirm(`${e.message}\n\nBlocking the day stops new bookings but keeps these. Cancel them in Bookings if you can't make it.\n\nBlock the day anyway?`)) return;
-      if (await act({ ...body, confirmed: true }, "Day blocked. Booked cuts are still on.")) setup();
-    }
+    blockDay({ action: "add_time_off", date: $("offDate").value, note: $("offNote").value });
   });
   panel.querySelectorAll("[data-unblock]").forEach((b) => b.addEventListener("click", async () => {
     if (await act({ action: "remove_time_off", id: Number(b.dataset.unblock) }, "Day unblocked")) setup();

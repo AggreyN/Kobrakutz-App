@@ -7,7 +7,8 @@ import ignore from "ignore"; // the same package Vercel uses to read .verceligno
 const root = new URL("../../", import.meta.url);
 const read = (file) => fs.readFileSync(new URL(file, root), "utf8");
 const rules = ignore().add(read(".vercelignore"));
-const files = (dir) => fs.readdirSync(new URL(dir, root)).map((f) => dir + f);
+const files = (dir) => fs.readdirSync(new URL(dir, root), { recursive: true }).map((f) => dir + f).filter((f) => fs.statSync(new URL(f, root)).isFile());
+const pages = fs.readdirSync(root).filter((f) => f.endsWith(".html"));
 
 test("private files are never uploaded", () => {
   for (const file of ["SETUP.md", "README.md", "supabase/schema.sql", "supabase/update-2.sql", ".env.local", ".env.example",
@@ -26,7 +27,26 @@ test("the browser code has no secret key in it", () => {
   for (const file of files("js/")) assert.doesNotMatch(read(file), /sb_secret_|service_role/, file);
 });
 
-test("update-2.sql matches schema.sql, so old and new databases behave the same", () => {
-  const update = read("supabase/update-2.sql").split("\n").slice(2).join("\n").trim();
-  assert.ok(read("supabase/schema.sql").includes(update));
+test("update-3.sql matches schema.sql, so old and new databases behave the same", () => {
+  const update = read("supabase/update-3.sql");
+  const shared = update.slice(update.indexOf("-- Limits how many"), update.indexOf("-- Tells Supabase's API")).trim();
+  assert.ok(shared.length > 500 && read("supabase/schema.sql").includes(shared));
+});
+
+test("pages follow the security policy: no inline scripts, no outside scripts", () => {
+  const policy = JSON.parse(read("vercel.json")).headers[0].headers.find((h) => h.key === "Content-Security-Policy").value;
+  assert.match(policy, /script-src 'self';/);
+  for (const page of pages) {
+    const html = read(page);
+    assert.doesNotMatch(html, /\son[a-z]+=/i, `${page} has an inline handler`);
+    for (const [, attributes, code] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+      assert.equal(code.trim(), "", `${page} has an inline script`);
+      const src = attributes.match(/src="(\/js\/[^"]+)"/)?.[1];
+      assert.ok(src && fs.existsSync(new URL(`.${src}`, root)), `${page} loads ${attributes}`);
+    }
+  }
+});
+
+test("every file the offline app saves exists", () => {
+  for (const [, file] of read("sw.js").match(/SHELL = \[([\s\S]*?)\]/)[1].matchAll(/"\/([^"]+)"/g)) assert.ok(fs.existsSync(new URL(file, root)), file);
 });

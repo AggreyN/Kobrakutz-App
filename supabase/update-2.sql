@@ -1,4 +1,4 @@
--- Only needed if you ran schema.sql BEFORE this update. Run once in the SQL Editor.
+-- Replaced by update-3.sql, which includes this and more. Run that one instead, and don't run this after it.
 
 -- The database also enforces "max upcoming cuts per client". Bookings are saved one at a time
 -- (the lock), so sending many requests at once can't slip past the limit.

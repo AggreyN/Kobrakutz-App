@@ -1,9 +1,10 @@
 // Service worker: makes the app installable and quick to open.
 // Pages and files: try the network first (so updates show right away), fall back to the cache offline.
 // /api is never cached, so times and bookings are always live.
-const CACHE = "kobrakutz-v4";
+const CACHE = "kobrakutz-v5";
 const SHELL = ["/", "/index.html", "/confirm.html", "/booked.html", "/account.html", "/reviews.html", "/about.html", "/faq.html", "/privacy.html",
-  "/css/style.css", "/js/app.js", "/js/config.js", "/js/book.js", "/js/confirm.js", "/js/booked.js", "/js/account.js", "/icons/icon-192.png",
+  "/css/style.css", "/js/app.js", "/js/config.js", "/js/book.js", "/js/confirm.js", "/js/booked.js", "/js/account.js",
+  "/js/about.js", "/js/faq.js", "/js/privacy.js", "/js/reviews.js", "/js/vendor/supabase.js", "/icons/icon-192.png",
   "/icons/instagram.svg", "/icons/tiktok.svg"];
 
 self.addEventListener("install", (e) => {

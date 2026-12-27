@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nowInTZ, addDays, daysBetween, minutesUntil, toTime, toMinutes, isValidTime } from "../../lib/time.js";
+import { nowInTZ, addDays, daysBetween, minutesUntil, toTime, toMinutes, isValidDate, isValidTime } from "../../lib/time.js";
 import { prettyTime, prettyDate, shortName } from "../../lib/format.js";
 
 test("the business runs on New York time, in winter and summer", () => {
@@ -28,4 +28,11 @@ test("times and names read well", () => {
   assert.equal(prettyDate("2027-01-04"), "Monday, January 4");
   assert.equal(shortName("Jordan Lee Smith"), "Jordan S.");
   assert.equal(isValidTime("24:00"), false);
+});
+
+test("only real dates and times are accepted", () => {
+  for (const good of ["2027-01-04", "2028-02-29"]) assert.equal(isValidDate(good), true, good);
+  for (const bad of ["2027-02-30", "2027-02-29", "2027-13-01", "2027-1-4", "", null, ["2027-01-04"], { a: 1 }]) assert.equal(isValidDate(bad), false, String(bad));
+  assert.equal(isValidTime("15:00"), true);
+  for (const bad of ["25:00", "15:60", ["15:00"], null]) assert.equal(isValidTime(bad), false, String(bad));
 });

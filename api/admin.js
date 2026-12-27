@@ -1,8 +1,8 @@
 // Admin only (ADMIN_EMAIL).
 // GET  /api/admin?view=overview|bookings|clients|reviews|setup
 // POST /api/admin { action, ... }
-import { db } from "../lib/supabase.js";
-import { route, check, body, HttpError } from "../lib/http.js";
+import { db, allRows } from "../lib/supabase.js";
+import { route, check, body, toId, HttpError } from "../lib/http.js";
 import { requireAdmin } from "../lib/auth.js";
 import { getSettings, DEFAULTS } from "../lib/settings.js";
 import { nowInTZ, addDays, dayOfWeek, isValidDate, isValidTime, toMinutes, minutesUntil } from "../lib/time.js";
@@ -22,10 +22,10 @@ async function overview() {
   const now = nowInTZ();
   const today = now.date;
   const [profiles, bookings, reviews] = await Promise.all([
-    db.from("profiles").select("id, full_name, created_at, last_seen_at").then((r) => check(r)),
-    db.from("bookings").select("id, user_id, booking_date, start_time, end_time, status, location_type, address, total_price, notes, services(name), profiles(full_name, phone, email)")
-      .order("booking_date").order("start_time").then((r) => check(r)),
-    db.from("reviews").select("rating, hidden, created_at").then((r) => check(r)),
+    allRows(() => db.from("profiles").select("id, full_name, created_at, last_seen_at").order("id")).then((r) => check(r)),
+    allRows(() => db.from("bookings").select("id, user_id, booking_date, start_time, end_time, status, location_type, address, total_price, notes, services(name), profiles(full_name, phone, email)")
+      .order("booking_date").order("start_time").order("id")).then((r) => check(r)),
+    allRows(() => db.from("reviews").select("rating, hidden, created_at").order("id")).then((r) => check(r)),
   ]);
 
   const minutesAgo = (iso) => (Date.now() - new Date(iso).getTime()) / 60000;
@@ -93,9 +93,10 @@ async function listBookings(scope) {
 
 async function listClients() {
   const [profiles, bookings] = await Promise.all([
-    db.from("profiles").select("*").order("last_seen_at", { ascending: false }).then((r) => check(r)),
-    db.from("bookings").select("user_id, status, booking_date, total_price").then((r) => check(r)),
+    allRows(() => db.from("profiles").select("*").order("id")).then((r) => check(r)),
+    allRows(() => db.from("bookings").select("user_id, status, booking_date, total_price").order("id")).then((r) => check(r)),
   ]);
+  profiles.sort((a, b) => new Date(b.last_seen_at) - new Date(a.last_seen_at)); // most recently active first
   return {
     clients: profiles.map((p) => {
       const mine = bookings.filter((b) => b.user_id === p.id);
@@ -114,9 +115,9 @@ async function listClients() {
 
 async function listReviews() {
   return {
-    reviews: check(await db.from("reviews")
+    reviews: check(await allRows(() => db.from("reviews")
       .select("id, rating, comment, hidden, created_at, profiles(full_name), bookings(booking_date, services(name))")
-      .order("created_at", { ascending: false }), "Could not load reviews"),
+      .order("created_at", { ascending: false }).order("id")), "Could not load reviews"),
   };
 }
 
@@ -136,10 +137,10 @@ const actions = {
   async set_status({ id, status }) {
     if (!["booked", "completed", "cancelled", "no_show"].includes(status)) throw new HttpError(400, "Unknown status");
     const before = check(await db.from("bookings").select("status, booking_date, start_time, services(name), profiles(full_name, email)")
-      .eq("id", Number(id) || 0).maybeSingle(), "Could not load booking");
+      .eq("id", toId(id)).maybeSingle(), "Could not load booking");
     if (!before) throw new HttpError(404, "Booking not found.");
     // Matching the old status too means a double tap can't email the client twice
-    const result = await db.from("bookings").update({ status }).eq("id", Number(id)).eq("status", before.status).select("id");
+    const result = await db.from("bookings").update({ status }).eq("id", toId(id)).eq("status", before.status).select("id");
     if (["23P01", "40P01"].includes(result.error?.code)) throw new HttpError(409, "Another booking has that time now.");
     const changed = check(result, "Could not update booking").length > 0 && status !== before.status;
 
@@ -157,35 +158,49 @@ const actions = {
     return { emailed };
   },
 
+  // One database call, so a failure partway leaves your old hours in place
   async save_hours({ hours }) {
     if (!Array.isArray(hours)) throw new HttpError(400, "Send hours");
+    const seen = new Set();
     for (const h of hours) {
+      if (!Number.isInteger(h?.day_of_week) || h.day_of_week < 0 || h.day_of_week > 6 || seen.has(h.day_of_week)) throw new HttpError(400, "Send each day once.");
+      seen.add(h.day_of_week);
       if (!isValidTime(h.start_time) || !isValidTime(h.end_time) || toMinutes(h.end_time) <= toMinutes(h.start_time)) {
         throw new HttpError(400, `${WEEKDAYS[h.day_of_week]}: closing time must be after opening time.`);
       }
     }
-    check(await db.from("availability").delete().gte("day_of_week", 0), "Could not save hours");
-    if (hours.length) {
-      check(await db.from("availability").insert(hours.map((h) => ({ day_of_week: Number(h.day_of_week), start_time: h.start_time, end_time: h.end_time }))), "Could not save hours");
-    }
+    const rows = hours.map(({ day_of_week, start_time, end_time }) => ({ day_of_week, start_time, end_time }));
+    const result = await db.rpc("save_hours", { new_hours: rows });
+    if (result.error?.code === "PGRST202") throw new HttpError(500, "Run the newest supabase/update file in Supabase first. Your hours weren't changed.");
+    if (result.error?.code === "23505") throw new HttpError(409, "Your hours were just saved somewhere else. Refresh and check them.");
+    check(result, "Could not save hours");
   },
 
-  async add_time_off({ date, note, confirmed }) {
+  // If people are already booked that day, asks what to do first: existing = "keep" or "cancel"
+  async add_time_off({ date, note, existing }) {
     if (!isValidDate(date)) throw new HttpError(400, "Pick a date.");
-    // Blocking a day doesn't cancel cuts already on it, so make sure Kobra knows about them first
-    if (confirmed !== true) {
-      const booked = check(await db.from("bookings").select("start_time, profiles(full_name)")
-        .eq("booking_date", date).eq("status", "booked").order("start_time"), "Could not check bookings");
-      if (booked.length) {
-        const who = booked.map((b) => `${prettyTime(b.start_time)} ${b.profiles?.full_name || "Client"}`).join(", ");
-        throw new HttpError(409, `You have ${booked.length} cut${booked.length === 1 ? "" : "s"} booked that day: ${who}.`);
-      }
+    const booked = async () => check(await db.from("bookings").select("id, start_time, services(name), profiles(full_name)")
+      .eq("booking_date", date).eq("status", "booked").order("start_time"), "Could not check that day");
+    if (!["keep", "cancel"].includes(existing)) {
+      const list = await booked();
+      if (list.length) return { needsChoice: list.map((b) => ({ name: b.profiles?.full_name, start_time: b.start_time, service: b.services?.name })) };
     }
     check(await db.from("time_off").upsert({ off_date: date, note: String(note || "").slice(0, 80) || null }, { onConflict: "off_date" }), "Could not block that day");
+    if (existing !== "cancel") return {};
+
+    // The day is blocked first, so nobody can book while these are cancelled
+    const notEmailed = [];
+    let cancelled = 0;
+    for (const b of await booked()) {
+      const { emailed } = await actions.set_status({ id: b.id, status: "cancelled" });
+      cancelled += 1;
+      if (emailed === false) notEmailed.push(b.profiles?.full_name || "Client");
+    }
+    return { cancelled, notEmailed };
   },
 
   async remove_time_off({ id }) {
-    check(await db.from("time_off").delete().eq("id", Number(id)), "Could not remove that day");
+    check(await db.from("time_off").delete().eq("id", toId(id)), "Could not remove that day");
   },
 
   async save_service(s) {
@@ -200,7 +215,7 @@ const actions = {
     if (!row.name) throw new HttpError(400, "Give the service a name.");
     if (!(row.duration_minutes >= 5 && row.duration_minutes <= 480)) throw new HttpError(400, "Length must be 5 to 480 minutes.");
     if (!(row.price >= 0)) throw new HttpError(400, "Enter a price.");
-    const q = s.id ? db.from("services").update(row).eq("id", Number(s.id)) : db.from("services").insert(row);
+    const q = s.id ? db.from("services").update(row).eq("id", toId(s.id)) : db.from("services").insert(row);
     check(await q, "Could not save service");
   },
 
@@ -213,7 +228,7 @@ const actions = {
   },
 
   async hide_review({ id, hidden }) {
-    check(await db.from("reviews").update({ hidden: Boolean(hidden) }).eq("id", Number(id)), "Could not update review");
+    check(await db.from("reviews").update({ hidden: Boolean(hidden) }).eq("id", toId(id)), "Could not update review");
   },
 };
 
@@ -231,8 +246,7 @@ export default route({
   POST: async (req) => {
     await requireAdmin(req);
     const input = body(req);
-    const action = actions[input.action];
-    if (!action) throw new HttpError(400, "Unknown action");
-    return { ok: true, ...(await action(input)) };
+    if (!Object.hasOwn(actions, input.action)) throw new HttpError(400, "Unknown action");
+    return { ok: true, ...(await actions[input.action](input)) };
   },
 });

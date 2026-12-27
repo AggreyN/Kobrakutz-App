@@ -22,8 +22,8 @@ export const db = client(SUPABASE_SECRET_KEY);
 export const browser = () => client(SUPABASE_PUBLISHABLE_KEY); // what anyone on the internet has
 
 export async function call(name, { method = "GET", token, query = {}, body } = {}) {
-  const out = { status: 0, body: null };
-  const res = { headersSent: false, setHeader() {}, status(s) { out.status = s; return this; }, json(b) { out.body = b; this.headersSent = true; return this; } };
+  const out = { status: 0, body: null, headers: {} };
+  const res = { headersSent: false, setHeader(k, v) { out.headers[k.toLowerCase()] = v; }, status(s) { out.status = s; return this; }, json(b) { out.body = b; this.headersSent = true; return this; } };
   await handlers[name]({ method, query, body, headers: token ? { authorization: `Bearer ${token}` } : {} }, res);
   return out;
 }

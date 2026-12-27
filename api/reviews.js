@@ -1,7 +1,7 @@
 // GET  /api/reviews -> public reviews
 // POST /api/reviews -> review a completed cut { booking_id, rating, comment }
 import { db } from "../lib/supabase.js";
-import { route, check, body, HttpError } from "../lib/http.js";
+import { route, check, body, toId, HttpError } from "../lib/http.js";
 import { requireUser } from "../lib/auth.js";
 import { shortName } from "../lib/format.js";
 
@@ -23,7 +23,7 @@ export default route({
     const { booking_id, rating, comment } = body(req);
     const stars = Number(rating);
     if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, "Pick 1 to 5 stars.");
-    const booking = check(await db.from("bookings").select("id, status").eq("id", Number(booking_id)).eq("user_id", user.id).maybeSingle());
+    const booking = check(await db.from("bookings").select("id, status").eq("id", toId(booking_id)).eq("user_id", user.id).maybeSingle());
     if (!booking) throw new HttpError(404, "Booking not found.");
     if (booking.status !== "completed") throw new HttpError(400, "You can review a cut after it's done.");
     const { error } = await db.from("reviews").insert({

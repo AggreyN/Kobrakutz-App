@@ -1,7 +1,7 @@
 // POST  /api/bookings -> book { service_id, date, start_time, location_type, address, notes }
 // PATCH /api/bookings -> cancel your booking { id }
 import { db } from "../lib/supabase.js";
-import { route, check, body, HttpError } from "../lib/http.js";
+import { route, check, body, oneLine, toId, HttpError } from "../lib/http.js";
 import { requireUser } from "../lib/auth.js";
 import { loadContext, getService, daySlots } from "../lib/schedule.js";
 import { isValidDate, isValidTime, toMinutes, toTime, nowInTZ, minutesUntil } from "../lib/time.js";
@@ -15,11 +15,11 @@ export default route({
     const profile = check(await db.from("profiles").select("*").eq("id", user.id).maybeSingle());
     if (!profile?.full_name || !profile?.phone) throw new HttpError(400, "Add your name and phone number first.");
 
-    const service = await getService(Number(input.service_id));
+    const service = await getService(toId(input.service_id));
     if (!service) throw new HttpError(400, "That service isn't available.");
     if (!isValidDate(input.date) || !isValidTime(input.start_time)) throw new HttpError(400, "Pick a day and time.");
     const house = input.location_type === "house";
-    const address = String(input.address || "").trim().slice(0, 200);
+    const address = oneLine(input.address, 200);
     if (house && address.length < 6) throw new HttpError(400, "Enter the address for your house call.");
 
     const ctx = await loadContext(input.date, input.date);
@@ -53,6 +53,8 @@ export default route({
     }).select().single();
     // KK001 = the database's own limit check (see schema.sql), for requests sent at the same moment
     if (inserted.error?.code === "KK001") throw tooMany();
+    // KK002 = too many bookings in one hour (also checked by the database)
+    if (inserted.error?.code === "KK002") throw new HttpError(429, "That's a lot of bookings in one hour. Try again later, or text Kobra.");
     // 23P01 = overlaps another booking that was saved a moment earlier (40P01 = two saves collided)
     if (["23P01", "40P01"].includes(inserted.error?.code)) throw new HttpError(409, "That time was just taken. Please pick another one.");
     const booking = check(inserted, "Could not save your booking");
@@ -72,7 +74,7 @@ export default route({
   PATCH: async (req) => {
     const user = await requireUser(req);
     const { id } = body(req);
-    const booking = check(await db.from("bookings").select("*, services(name)").eq("id", Number(id)).eq("user_id", user.id).maybeSingle());
+    const booking = check(await db.from("bookings").select("*, services(name)").eq("id", toId(id)).eq("user_id", user.id).maybeSingle());
     if (!booking || booking.status !== "booked") throw new HttpError(404, "Booking not found.");
     const ctx = await loadContext(booking.booking_date, booking.booking_date);
     if (minutesUntil(booking.booking_date, booking.start_time) < Number(ctx.settings.cancel_hours) * 60) {

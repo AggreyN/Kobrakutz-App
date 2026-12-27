@@ -151,7 +151,7 @@ The app collects every client's phone number now. To switch sign-in codes from e
 | "Email rate limit exceeded" | **Authentication → Rate Limits**: raise "emails per hour". |
 | Admin page says "Admins only" | Sign out, sign in again with an emailed code as exactly kobrakutzzz@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
 | `permission denied` in Vercel logs | The `grant` lines in `schema.sql` didn't run. Run that part again in the SQL Editor. |
-| Two people still got the same time | You set up the database before the calendar update. Run `supabase/update-1.sql` once in the SQL Editor. |
-| Someone has more upcoming cuts than your limit | You set up the database before the limit update. Run `supabase/update-2.sql` once in the SQL Editor. |
+| Two people got the same time, someone has more cuts than your limit, or hours say "Run the newest supabase/update file" | You set up the database before the latest update. Run `supabase/update-3.sql` once in the SQL Editor. It includes the older updates. |
+| "Admin is locked" | Turn **Confirm email** back on (step 4d). |
 | A new page or folder gives a 404 online | Add it to `.vercelignore`. Only files listed there go on the site. |
 | Code changes don't show on your phone | Close the app fully and reopen it. |

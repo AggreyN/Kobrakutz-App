@@ -23,7 +23,7 @@
 
     <figure class="portrait" style="margin:10px 0 0">
       <!-- Add your photo at images/kobra.jpg and it shows here -->
-      <img src="/images/kobra.jpg" alt="Kobra cutting hair" style="width:100%;border-radius:var(--radius);display:block" onerror="this.remove()">
+      <img id="photo" src="/images/kobra.jpg" alt="Kobra cutting hair" style="width:100%;border-radius:var(--radius);display:block">
       <span class="script" style="font-size:3.4rem;color:var(--sage-800)">Kobra</span>
     </figure>
 
@@ -45,9 +45,9 @@
     </div>
     <a class="btn gold block" href="index.html" style="margin-top:18px">Book a cut</a>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="/js/vendor/supabase.js"></script>
   <script src="/js/config.js"></script>
   <script src="/js/app.js"></script>
-  <script>renderChrome("about");</script>
+  <script src="/js/about.js"></script>
 </body>
 </html>

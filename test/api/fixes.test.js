@@ -7,9 +7,10 @@ const HOME = "123 Secret Home St";
 let owner, intruder, times;
 
 before(async () => {
-  // Before the owner has an account, a stranger registers the admin email with a password.
-  // "Confirm email" is off in the local Supabase, which is the worst case.
-  const { data, error } = await browser().auth.signUp({ email: ADMIN, password: "Attacker1!" });
+  // The worst case: someone already has a working password account on the admin email,
+  // which can happen if "Confirm email" was ever off.
+  await db.auth.admin.createUser({ email: ADMIN, password: "Attacker1!", email_confirm: true });
+  const { data, error } = await browser().auth.signInWithPassword({ email: ADMIN, password: "Attacker1!" });
   assert.ifError(error);
   assert.ok(data.session, "the attack needs a session to be a real test");
   intruder = { token: data.session.access_token };
@@ -108,17 +109,31 @@ describe("5. clients hear about cancellations", () => {
   });
   test("a booking that doesn't exist is an error", async () => {
     assert.equal((await status(999999, "cancelled")).status, 404);
-    assert.equal((await status("abc", "cancelled")).status, 404);
+    assert.equal((await status("abc", "cancelled")).status, 400);
   });
-  test("blocking a day with cuts on it warns first, and never cancels them silently", async () => {
-    const block = { action: "add_time_off", date: times[0].date, note: "" };
-    const warned = await admin(owner, block);
-    assert.equal(warned.status, 409);
-    assert.match(warned.body.error, /1 cut booked that day: .* Jordan Smith/);
-    assert.equal((await db.from("time_off").select("id")).data.length, 0);
-    assert.equal((await admin(owner, { ...block, confirmed: true })).status, 200);
-    assert.equal((await db.from("time_off").select("id")).data.length, 1);
-    assert.equal((await db.from("bookings").select("status").eq("id", id).single()).data.status, "booked");
+  describe("blocking a day that has cuts on it", () => {
+    const block = (extra) => admin(owner, { action: "add_time_off", date: times[0].date, note: "", ...extra });
+    const saved = async () => (await db.from("bookings").select("status").eq("id", id).single()).data.status;
+    const blocked = async () => (await db.from("time_off").select("id")).data.length;
+
+    test("asks first and changes nothing", async () => {
+      const { body } = await block();
+      assert.deepEqual(body.needsChoice.map((c) => [c.name, c.service]), [["Jordan Smith", "Haircut / Taper"]]);
+      assert.deepEqual([await blocked(), await saved()], [0, "booked"]);
+    });
+    test("keep: blocks the day, the cut stays on", async () => {
+      await block({ existing: "keep" });
+      assert.deepEqual([await blocked(), await saved(), emailsTo(user.email).length], [1, "booked", 0]);
+    });
+    test("cancel: blocks the day, cancels and emails", async () => {
+      const { body } = await block({ existing: "cancel" });
+      assert.deepEqual([body.cancelled, body.notEmailed], [1, []]);
+      assert.deepEqual([await blocked(), await saved(), emailsTo(user.email).length], [1, "cancelled", 1]);
+    });
+    test("cancel with Gmail down says who to text", async () => {
+      mail.broken = true;
+      assert.deepEqual((await block({ existing: "cancel" })).body.notEmailed, ["Jordan Smith"]);
+    });
   });
 });
 

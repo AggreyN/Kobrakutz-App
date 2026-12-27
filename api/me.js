@@ -1,7 +1,7 @@
 // GET  /api/me -> your profile and bookings
 // POST /api/me -> save your name and phone { full_name, phone }
 import { db } from "../lib/supabase.js";
-import { route, check, body, HttpError } from "../lib/http.js";
+import { route, check, body, oneLine, HttpError } from "../lib/http.js";
 import { requireUser, isAdmin } from "../lib/auth.js";
 import { getSettings } from "../lib/settings.js";
 import { nowInTZ } from "../lib/time.js";
@@ -46,7 +46,7 @@ export default route({
     const user = await requireUser(req);
     await ensureProfile(user);
     const { full_name, phone } = body(req);
-    const name = String(full_name || "").trim().slice(0, 80);
+    const name = oneLine(full_name, 80);
     const digits = String(phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
     if (name.length < 2) throw new HttpError(400, "Enter your name.");
     if (digits.length !== 10) throw new HttpError(400, "Enter a 10-digit US phone number.");

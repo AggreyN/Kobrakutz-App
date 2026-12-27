@@ -1,5 +1,5 @@
 // GET /api/config -> services, public settings, review summary
-import { db } from "../lib/supabase.js";
+import { db, allRows } from "../lib/supabase.js";
 import { route, check } from "../lib/http.js";
 import { getSettings } from "../lib/settings.js";
 
@@ -8,7 +8,7 @@ export default route({
     const [services, settings, reviews] = await Promise.all([
       db.from("services").select("id, name, description, duration_minutes, price").eq("active", true).order("sort_order"),
       getSettings(),
-      db.from("reviews").select("rating").eq("hidden", false),
+      allRows(() => db.from("reviews").select("rating").eq("hidden", false).order("id")),
     ]);
     const ratings = check(reviews, "Could not load reviews").map((r) => r.rating);
     res.setHeader("Cache-Control", "s-maxage=60");

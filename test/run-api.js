@@ -14,6 +14,9 @@ let code = 1;
 try {
   fs.mkdirSync(dir);
   supabase("init");
+  // Match the live project, where people must confirm their email (the first match is the email section)
+  const config = path.join(dir, "supabase/config.jsonc");
+  fs.writeFileSync(config, fs.readFileSync(config, "utf8").replace('"enable_confirmations": false', '"enable_confirmations": true'));
   fs.mkdirSync(path.join(dir, "supabase/migrations"), { recursive: true });
   fs.copyFileSync(path.join(root, "supabase/schema.sql"), path.join(dir, "supabase/migrations/20260101000000_schema.sql"));
   console.log("Starting a local Supabase...");
