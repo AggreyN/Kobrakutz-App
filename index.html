@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Kobrakutz Booking</title>
+  <meta name="description" content="Book a haircut, taper, shape-up or lineup with Kobra.">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f1f4ee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kobrakutz">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Pinyon+Script&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="book">
+    <section class="hero">
+      <h1 class="script">Welcome to <span class="gold">Kobrakutz</span> Booking</h1>
+      <p>Cuts by Kobra. Pick a service and a time, and you're set.</p>
+      <a class="rating-pill hidden" id="ratingPill" href="reviews.html"></a>
+    </section>
+
+    <div id="flow">
+      <section class="section" aria-labelledby="s1">
+        <div class="section-title"><span class="step" id="step1">1</span><h2 id="s1">Choose your cut</h2></div>
+        <div class="choices" id="services">
+          <div class="skeleton" style="height:76px"></div><div class="skeleton" style="height:76px"></div><div class="skeleton" style="height:76px"></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="s2">
+        <div class="section-title"><span class="step" id="step2">2</span><h2 id="s2">Where?</h2></div>
+        <div class="segmented" role="group" aria-label="Location">
+          <button type="button" data-loc="shop" aria-pressed="true">At Kobra's place</button>
+          <button type="button" data-loc="house" aria-pressed="false" id="houseBtn">House call</button>
+        </div>
+        <div id="addressBox" class="hidden" style="margin-top:12px">
+          <label for="address">Your address</label>
+          <input id="address" autocomplete="street-address" placeholder="Street, apt, city">
+          <p class="hint" id="houseHint"></p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="s3">
+        <div class="section-title"><span class="step" id="step3">3</span><h2 id="s3">Pick a day and time</h2></div>
+        <div id="calendar"><p class="muted small">Choose your cut to see Kobra's calendar.</p></div>
+      </section>
+    </div>
+
+    <div class="pickbar hidden" id="pickbar" role="region" aria-label="Your time">
+      <div class="pick-time">
+        <button type="button" class="nudge" id="earlier" aria-label="Earlier">&minus;</button>
+        <div aria-live="polite"><strong id="pickDay"></strong><span id="pickTime"></span></div>
+        <button type="button" class="nudge" id="later" aria-label="Later">+</button>
+      </div>
+      <button type="button" class="btn gold" id="continueBtn">Continue</button>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/book.js"></script>
+</body>
+</html>
