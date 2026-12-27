@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>My cuts | Kobrakutz</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f1f4ee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kobrakutz">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Pinyon+Script&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main>
+    <!-- Signed out: email code sign-in -->
+    <section id="signIn" class="hidden stack">
+      <div class="hero" style="padding-bottom:0">
+        <h1 class="script" style="font-size:2.8rem">Sign in</h1>
+        <p>New or returning, it's the same: we email you a code. No password to remember.</p>
+      </div>
+      <form id="emailForm" class="card stack" novalidate>
+        <div>
+          <label for="email">Email</label>
+          <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <p class="form-error" id="emailError" role="alert"></p>
+        <button class="btn gold block" type="submit" id="sendBtn">Email me a code</button>
+      </form>
+      <form id="codeForm" class="card stack hidden" novalidate>
+        <p>We sent a code to <strong id="sentTo"></strong>. It can take a minute; check spam too.</p>
+        <div>
+          <label for="code">Code</label>
+          <input id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*" required>
+        </div>
+        <p class="form-error" id="codeError" role="alert"></p>
+        <button class="btn gold block" type="submit" id="verifyBtn">Sign in</button>
+        <button class="btn ghost block" type="button" id="backBtn">Use a different email</button>
+      </form>
+    </section>
+
+    <!-- Signed in, profile not finished -->
+    <section id="profileSetup" class="hidden stack">
+      <div class="hero" style="padding-bottom:0">
+        <h1 class="script" style="font-size:2.8rem">Almost done</h1>
+        <p>Kobra uses your number to confirm your cut or reach you if plans change.</p>
+      </div>
+      <form id="profileForm" class="card stack" novalidate>
+        <div><label for="fullName">Full name</label><input id="fullName" autocomplete="name" required></div>
+        <div><label for="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(301) 555-0123" required></div>
+        <p class="form-error" id="profileError" role="alert"></p>
+        <button class="btn gold block" type="submit">Save and continue</button>
+        <p class="hint">See what we keep and why in the <a href="privacy.html">privacy policy</a>.</p>
+      </form>
+    </section>
+
+    <!-- Signed in -->
+    <section id="dashboard" class="hidden">
+      <div class="spread" style="margin-top:6px">
+        <div><p class="muted small">Signed in as <span id="who"></span></p><h1 id="hello"></h1></div>
+        <a class="btn gold small" href="index.html">Book a cut</a>
+      </div>
+      <a href="admin.html" class="btn block hidden" id="adminBtn" style="margin-top:14px">Open admin dashboard</a>
+
+      <div class="section"><h2 style="margin-bottom:12px">Upcoming</h2><div class="list" id="upcoming"></div></div>
+      <div class="section"><h2 style="margin-bottom:12px">Past cuts</h2><div class="list" id="past"></div></div>
+
+      <div class="section card stack">
+        <h2>Your details</h2>
+        <form id="editForm" class="stack" novalidate>
+          <div><label for="editName">Full name</label><input id="editName" autocomplete="name"></div>
+          <div><label for="editPhone">Phone number</label><input id="editPhone" type="tel" inputmode="tel" autocomplete="tel"></div>
+          <p class="form-error" id="editError" role="alert"></p>
+          <button class="btn ghost" type="submit">Save changes</button>
+        </form>
+        <div class="spread" style="border-top:1px solid var(--line);padding-top:14px">
+          <div><strong>Haptics</strong><p class="hint" style="margin:0">Little taps when you press things.</p></div>
+          <input type="checkbox" class="switch" id="hapticsToggle" aria-label="Haptics">
+        </div>
+        <button class="btn danger" type="button" id="signOut">Sign out</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="reviewDialog">
+    <form method="dialog" class="stack" id="reviewForm">
+      <h2>How was your cut?</h2>
+      <p class="muted small" id="reviewFor"></p>
+      <div class="star-input" role="radiogroup" aria-label="Rating" id="starInput"></div>
+      <div><label for="reviewText">Tell people about it <span class="muted">(optional)</span></label>
+        <textarea id="reviewText" maxlength="600" placeholder="My experience was..."></textarea></div>
+      <p class="hint">Shows publicly with your first name and last initial.</p>
+      <p class="form-error" id="reviewError" role="alert"></p>
+      <div class="row"><button class="btn gold" type="button" id="submitReview">Post review</button><button class="btn ghost" value="cancel">Not now</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="cancelDialog">
+    <div class="stack">
+      <h2>Cancel this cut?</h2>
+      <p id="cancelWhat"></p>
+      <p class="form-error" id="cancelError" role="alert"></p>
+      <div class="row"><button class="btn danger" type="button" id="confirmCancel">Yes, cancel it</button><button class="btn ghost" type="button" id="keepIt">Keep it</button></div>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/account.js"></script>
+</body>
+</html>
