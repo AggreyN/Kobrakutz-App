@@ -27,9 +27,9 @@ export default route({
     const upcoming = check(
       await db.from("bookings").select("id", { count: "exact" }).eq("user_id", user.id).eq("status", "booked").gte("booking_date", today)
     );
-    if (upcoming.length >= Number(ctx.settings.max_upcoming_per_client)) {
-      throw new HttpError(400, `You already have ${upcoming.length} upcoming cuts booked. Cancel one or wait until after your next cut.`);
-    }
+    const limit = Number(ctx.settings.max_upcoming_per_client);
+    const tooMany = () => new HttpError(400, `You already have ${limit} upcoming cut${limit === 1 ? "" : "s"} booked. Cancel one or wait until after your next cut.`);
+    if (upcoming.length >= limit) throw tooMany();
 
     // Re-check the slot right before saving, so two people can't grab the same time
     const day = daySlots(input.date, service.duration_minutes, ctx, ctx.bookingsByDate[input.date] || []);
@@ -51,8 +51,10 @@ export default route({
       total_price: Number(service.price) + fee,
       notes: String(input.notes || "").trim().slice(0, 300) || null,
     }).select().single();
-    // 23P01 = overlaps another booking that was saved a moment earlier
-    if (inserted.error?.code === "23P01") throw new HttpError(409, "That time was just taken. Please pick another one.");
+    // KK001 = the database's own limit check (see schema.sql), for requests sent at the same moment
+    if (inserted.error?.code === "KK001") throw tooMany();
+    // 23P01 = overlaps another booking that was saved a moment earlier (40P01 = two saves collided)
+    if (["23P01", "40P01"].includes(inserted.error?.code)) throw new HttpError(409, "That time was just taken. Please pick another one.");
     const booking = check(inserted, "Could not save your booking");
 
     const when = `${prettyDate(booking.booking_date)} at ${prettyTime(booking.start_time)}`;
