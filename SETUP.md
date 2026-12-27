@@ -72,7 +72,10 @@ Go to **Authentication → Emails → Templates**. Open **Magic Link**, replace 
 <p>If you didn't ask for this, you can ignore this email.</p>
 ```
 
-**4d. Set your site link** (after step 5, once you have it)
+**4d. Check that emails must be confirmed**
+Go to **Authentication → Sign In / Providers → Email** and make sure **Confirm email** is **on** (it is by default). Leave it on: it stops people making accounts with an email they don't own.
+
+**4e. Set your site link** (after step 5, once you have it)
 **Authentication → URL Configuration → Site URL** = your Vercel link, like `https://kobrakutz.vercel.app`.
 
 ## 5. Put it online (Vercel)
@@ -94,6 +97,8 @@ The two `GMAIL_` values turn on booking confirmation emails, to the client and t
 4. Click **Deploy**. You'll get a link like `kobrakutz.vercel.app`. If you change a variable later, redeploy from the **Deployments** tab.
 
 ## 6. Set up your admin account
+
+Do this right after deploying, before you share the link.
 
 1. Open your link, tap **My cuts**, and sign in with **kobraklipss@gmail.com**.
 2. Enter your name and phone number. An **Admin** button appears.
@@ -123,6 +128,11 @@ The two `GMAIL_` values turn on booking confirmation emails, to the client and t
 - Block days off in **Hours & setup**. Holidays and the day before them are blocked automatically.
 - **Who's active:** the Clients tab shows when each person last used the app. A green dot means active in the last 15 minutes.
 
+## Checking the code after a change
+
+- `npm install` once, then `npm test`: quick checks, a few seconds.
+- `npm run test:api`: runs the real booking, admin and privacy code against a temporary database. Needs Docker Desktop open. It never touches your live data or sends real emails.
+
 ## Adding text-message sign-in later
 
 The app collects every client's phone number now. To switch sign-in codes from email to texts:
@@ -139,7 +149,9 @@ The app collects every client's phone number now. To switch sign-in codes from e
 | Clients don't get a code | Check step 4b. Also look in spam. |
 | The email has a link, not a code | Step 4c: both templates need `{{ .Token }}`. |
 | "Email rate limit exceeded" | **Authentication → Rate Limits**: raise "emails per hour". |
-| Admin page says "Admins only" | Sign in with exactly kobraklipss@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
+| Admin page says "Admins only" | Sign out, sign in again with an emailed code as exactly kobraklipss@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
 | `permission denied` in Vercel logs | The `grant` lines in `schema.sql` didn't run. Run that part again in the SQL Editor. |
 | Two people still got the same time | You set up the database before the calendar update. Run `supabase/update-1.sql` once in the SQL Editor. |
+| Someone has more upcoming cuts than your limit | You set up the database before the limit update. Run `supabase/update-2.sql` once in the SQL Editor. |
+| A new page or folder gives a 404 online | Add it to `.vercelignore`. Only files listed there go on the site. |
 | Code changes don't show on your phone | Close the app fully and reopen it. |
