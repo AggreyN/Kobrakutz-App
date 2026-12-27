@@ -24,18 +24,21 @@ export default route({
     ]);
     const reviewed = new Map(check(reviews).map((r) => [r.booking_id, r.rating]));
     const today = nowInTZ().date;
+    const mine = check(bookings, "Could not load bookings").map((b) => ({
+      ...b,
+      service: b.services?.name,
+      upcoming: b.status === "booked" && b.booking_date >= today,
+      review: reviewed.get(b.id) ?? null,
+    }));
+    // This is a home address: only send it to someone with a cut coming up there
+    const visiting = mine.some((b) => b.upcoming && b.location_type === "shop");
     return {
       profile,
       isAdmin: isAdmin(user),
       complete: Boolean(profile.full_name && profile.phone),
-      shop_address: settings.shop_address || "",
+      shop_address: visiting ? settings.shop_address || "" : "",
       cancel_hours: Number(settings.cancel_hours),
-      bookings: check(bookings, "Could not load bookings").map((b) => ({
-        ...b,
-        service: b.services?.name,
-        upcoming: b.status === "booked" && b.booking_date >= today,
-        review: reviewed.get(b.id) ?? null,
-      })),
+      bookings: mine,
     };
   },
 
