@@ -18,16 +18,16 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-  <main class="prose">
-    <div class="hero" style="padding-bottom:6px"><h1 class="script" style="font-size:3rem">The story</h1></div>
+  <main class="prose story">
+    <section class="band">
+      <div class="band-in">
+        <h1>It started in my <span>dad's chair.</span></h1>
+        <!-- Add your photo at images/kobra.jpg and it shows here -->
+        <img src="/images/kobra.jpg" alt="Kobra cutting hair" class="portrait-photo" id="photo">
+      </div>
+    </section>
 
-    <figure class="portrait" style="margin:10px 0 0">
-      <!-- Add your photo at images/kobra.jpg and it shows here -->
-      <img id="photo" src="/images/kobra.jpg" alt="Kobra cutting hair" style="width:100%;border-radius:var(--radius);display:block">
-      <span class="script" style="font-size:3.4rem;color:var(--sage-800)">Kobra</span>
-    </figure>
-
-    <h2>It started in my dad's chair</h2>
+    <div class="story-text">
     <p>My dad has been cutting my hair since I was a baby. Sitting in his chair growing up, I got to watch him work up close, cut after cut.</p>
     <p>About a year ago, inspired by him, I picked up the clippers myself.</p>
 
@@ -37,17 +37,20 @@
     <h2>Why this app</h2>
     <p>No more back-and-forth in the DMs. You can see when I'm open, book in under a minute, and pay how you want: cash, Cash App, or Zelle.</p>
 
-    <blockquote class="quote script">&ldquo;Shed the old. Show off the new.&rdquo;</blockquote>
+    <blockquote class="quote">&ldquo;Shed the old. Show off the new.&rdquo;</blockquote>
     <p class="signature script">Kobra</p>
     <div class="socials">
       <a href="https://www.instagram.com/kobrakutz/" target="_blank" rel="noopener" aria-label="Kobrakutz on Instagram"><span class="social-icon instagram"></span></a>
       <a href="https://www.tiktok.com/@kobraaaklips" target="_blank" rel="noopener" aria-label="Kobrakutz on TikTok"><span class="social-icon tiktok"></span></a>
     </div>
     <a class="btn gold block" href="index.html" style="margin-top:18px">Book a cut</a>
+    <div class="cuts" data-cuts></div>
+    </div>
   </main>
   <script src="/js/vendor/supabase.js"></script>
   <script src="/js/config.js"></script>
   <script src="/js/app.js"></script>
   <script src="/js/about.js"></script>
+  <script src="/js/cuts.js"></script>
 </body>
 </html>
