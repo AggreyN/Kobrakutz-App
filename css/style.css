@@ -401,3 +401,9 @@ details.faq + details.faq { margin-top: 0; }
 @media (hover: hover) {
   .day:not([aria-disabled="true"]):hover, .time:hover { border-color: var(--sage-800); }
 }
+
+/* summary bar */
+.pickbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; border-radius: 6px; box-shadow: 0 6px 24px rgba(29, 38, 27, .2); }
+.pick-sum strong, .pick-sum span { display: block; }
+.pick-sum strong { line-height: 1.25; }
+.pick-sum span { margin-top: 2px; font-size: .86rem; color: var(--muted); }
