@@ -1,9 +1,8 @@
-// Book page: choose a cut, choose where, tap a time on the calendar, then continue to confirm.html
+// Book page: choose a cut, choose where, pick a day and a time, then continue to confirm.html
 const $ = (id) => document.getElementById(id);
-const HOUR = 72; // px per hour, matches --hour in style.css
-const state = { services: [], settings: {}, serviceId: null, loc: "shop", date: null, time: null, days: [], page: 0 };
+const state = { services: [], settings: {}, serviceId: null, loc: "shop", date: null, time: null, days: [], page: 0, view: null }; // view = the day whose times are showing
 const wide = matchMedia("(min-width: 768px)");
-const cols = () => (wide.matches ? 7 : 3);
+const cols = () => (wide.matches ? 7 : 5);
 
 renderChrome("book");
 init();
@@ -64,6 +63,7 @@ function setLoc(loc) {
   state.loc = loc;
   document.querySelectorAll("[data-loc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.loc === loc)));
   $("addressBox").classList.toggle("hidden", loc !== "house");
+  $("shopHint").classList.toggle("hidden", loc === "house");
   renderPick();
 }
 document.querySelectorAll("[data-loc]").forEach((btn) => btn.addEventListener("click", () => {
@@ -72,11 +72,11 @@ document.querySelectorAll("[data-loc]").forEach((btn) => btn.addEventListener("c
   if (btn.dataset.loc === "house") $("address").focus();
 }));
 
-/* ---------- 3. calendar ---------- */
+/* ---------- 3. day and time ---------- */
 let loadId = 0;
 async function loadCalendar() {
   const id = ++loadId; // ignore a slow answer for a cut they've since changed
-  if (!state.days.length) $("calendar").innerHTML = '<div class="skeleton" style="height:420px"></div>';
+  if (!state.days.length) $("calendar").innerHTML = '<div class="skeleton" style="height:260px"></div>';
   try {
     const { days } = await api(`/api/calendar?service=${state.serviceId}`);
     if (id !== loadId) return;
@@ -86,8 +86,10 @@ async function loadCalendar() {
       state.date = state.time = null;
       toast("That time doesn't fit anymore. Pick another.");
     }
-    const show = state.date || days.find((d) => d.open.length)?.date;
-    state.page = show ? Math.floor(days.findIndex((d) => d.date === show) / cols()) : 0;
+    // Stay on the day they were looking at if it still has times, otherwise jump to the first open one
+    if (state.date) state.view = state.date;
+    else if (!day(state.view)?.open.length) state.view = days.find((d) => d.open.length)?.date || null;
+    showPageOf(state.view);
     renderCalendar();
   } catch (e) {
     if (id !== loadId) return;
@@ -98,132 +100,104 @@ async function loadCalendar() {
   }
 }
 
-function closedLabel(d) {
+function dayLabel(d) {
   if (/day before/.test(d.reason)) return "Holiday eve";
   if (/^Closed for/.test(d.reason)) return "Holiday";
-  if (d.reason === "Closed this day") return "Closed";
-  return d.reason;
+  if (d.closed) return "Closed";
+  if (d.open.length) return "Open";
+  return /No times left/.test(d.reason) ? "Done" : "Full";
+}
+
+function showPageOf(date) {
+  state.page = Math.max(0, Math.floor(state.days.findIndex((d) => d.date === date) / cols()));
 }
 
 function renderCalendar() {
-  const n = cols();
-  const shown = state.days.slice(state.page * n, state.page * n + n);
-  const withHours = state.days.filter((d) => d.hours);
-  if (!withHours.length) {
-    $("calendar").innerHTML = '<p class="notice">No open days right now. Check back soon.</p>';
+  if (!state.days.some((d) => d.open.length)) {
+    $("calendar").innerHTML = '<p class="notice">No open times right now. Check back soon.</p>';
     return renderPick();
   }
-  // Start and end the grid at the opening hours of the days on screen
-  const span = shown.some((d) => d.hours) ? shown.filter((d) => d.hours) : withHours;
-  const first = Math.floor(Math.min(...span.map((d) => toMin(d.hours.start))) / 60);
-  const last = Math.ceil(Math.max(...span.map((d) => toMin(d.hours.end))) / 60);
-  const y = (min) => ((min - first * 60) / 60) * HOUR;
+  const n = cols();
+  const shown = state.days.slice(state.page * n, state.page * n + n);
+  const months = [...new Set([shown[0], shown.at(-1)].map((d) => fmtDate(d.date, { month: "long" })))];
   const today = todayNY();
-  const length = service().duration_minutes;
 
-  const heads = shown.map((d) => `
-    <div class="cal-day${d.date === today ? " today" : ""}${d.closed ? " closed" : ""}${d.date === state.date ? " picked" : ""}" data-head="${d.date}">
-      <span class="dow">${fmtDate(d.date, { weekday: "short" })}</span><span class="num">${Number(d.date.slice(8))}</span></div>`).join("");
-
-  const columns = shown.map((d, i) => {
-    const place = `style="grid-column:${i + 2}" data-date="${d.date}"`;
-    if (d.closed) {
-      const holiday = /^Closed (for|the day before)/.test(d.reason);
-      return `<div class="cal-col closed${holiday ? " holiday" : ""}" ${place}><p class="cal-reason">${esc(closedLabel(d))}</p></div>`;
-    }
-    const start = toMin(d.hours.start), end = toMin(d.hours.end);
-    const off = (a, b) => (b > a ? `<div class="cal-off" style="top:${y(a)}px;height:${y(b) - y(a)}px"></div>` : "");
-    // Today: shade what's already gone
-    const goneUntil = d.date === today ? Math.min(d.open.length ? toMin(d.open[0]) : end, d.busy.length ? Math.min(...d.busy.map((b) => toMin(b.start))) : end) : start;
-    return `<div class="cal-col" ${place}>
-      ${off(first * 60, Math.max(start, goneUntil))}${off(end, last * 60)}
-      ${d.open.map((t) => `<button type="button" class="cal-slot" data-time="${t}" data-no-haptic="1" aria-label="${fmtDate(d.date)}, ${fmtTime(t)}" style="top:${y(toMin(t))}px;height:${HOUR / 4}px"></button>`).join("")}
-      ${d.busy.map((b) => { const h = y(toMin(b.end)) - y(toMin(b.start)); return `<div class="cal-event busy${h < 30 ? " short" : ""}" style="top:${y(toMin(b.start)) + 1}px;height:${h - 2}px">Booked</div>`; }).join("")}
-    </div>`;
-  }).join("");
-
-  const range = `${fmtDate(shown[0].date, { month: "short", day: "numeric" })} – ${fmtDate(shown.at(-1).date, { month: "short", day: "numeric" })}`;
   $("calendar").innerHTML = `
-    <div class="cal" style="--cols:${n};--hours:${last - first}">
-      <div class="cal-nav">
+    <div class="day-nav">
+      <strong aria-live="polite">${months.length > 1 ? months.join(" / ") : `${months[0]} ${shown[0].date.slice(0, 4)}`}</strong>
+      <span>
         <button type="button" id="prev" aria-label="Earlier days" ${state.page ? "" : "disabled"}>&lsaquo;</button>
-        <strong aria-live="polite">${range}</strong>
         <button type="button" id="next" aria-label="Later days" ${(state.page + 1) * n < state.days.length ? "" : "disabled"}>&rsaquo;</button>
-      </div>
-      <div class="cal-head"><span></span>${heads}</div>
-      <div class="cal-body">
-        ${Array.from({ length: last - first + 1 }, (_, i) => `<span class="cal-hour" style="top:${i * HOUR}px">${fmtTime(`${(first + i) % 24}:00`).replace(":00", "")}</span>`).join("")}
-        ${columns}
-      </div>
+      </span>
     </div>
-    <p class="cal-hint">Tap an open spot. Your ${esc(service().name)} takes ${fmtLength(length)}.</p>`;
+    <div class="days" role="group" aria-label="Day" style="--n:${n}">
+      ${shown.map((d) => `
+        <button type="button" class="day" data-date="${d.date}" data-no-haptic="1" aria-pressed="${d.date === state.view}" ${d.open.length ? "" : 'aria-disabled="true"'}
+          aria-label="${fmtDate(d.date, { weekday: "long", month: "long", day: "numeric" })}, ${dayLabel(d)}">
+          <span>${d.date === today ? "Today" : fmtDate(d.date, { weekday: "short" })}</span><b>${Number(d.date.slice(8))}</b><span>${dayLabel(d)}</span>
+        </button>`).join("")}
+    </div>
+    <div id="times"></div>`;
 
   $("prev").addEventListener("click", () => turn(-1));
   $("next").addEventListener("click", () => turn(1));
-  $("calendar").querySelectorAll(".cal-col").forEach((col) => col.addEventListener("click", (e) => tapColumn(col, e, first)));
-  drawPick(first);
+  $("calendar").querySelectorAll(".day").forEach((btn) => btn.addEventListener("click", () => pickDay(btn.dataset.date)));
+  renderTimes();
   renderPick();
 }
 
-function turn(by) { state.page += by; renderCalendar(); }
-
-function tapColumn(col, e, first) {
-  const d = day(col.dataset.date);
-  if (d.closed) { Haptics.warn(); return toast(`${fmtDate(d.date)}: ${d.reason}`); }
-  if (e.target.closest(".busy")) { Haptics.warn(); return toast("That time is booked. Tap an open spot."); }
-  const slot = e.target.closest(".cal-slot");
-  if (slot) return pick(d.date, slot.dataset.time, first);
-  // Tapped a gap where the cut wouldn't fit: snap to the closest start that does
-  const minute = first * 60 + ((e.clientY - col.getBoundingClientRect().top) / HOUR) * 60;
-  const near = [...d.open].sort((a, b) => Math.abs(toMin(a) - minute) - Math.abs(toMin(b) - minute))[0];
-  if (near && Math.abs(toMin(near) - minute) <= 60) return pick(d.date, near, first);
-  Haptics.warn();
-  toast("That spot isn't open.");
+function turn(by) {
+  state.page += by;
+  renderCalendar();
+  const btn = $(by < 0 ? "prev" : "next"); // keep keyboard focus after the redraw
+  (btn.disabled ? $(by < 0 ? "next" : "prev") : btn).focus({ preventScroll: true });
 }
 
-function pick(date, time, first) {
+function pickDay(date) {
+  const d = day(date);
+  if (!d.open.length) {
+    Haptics.warn();
+    return toast(`${fmtDate(date)}: ${d.reason || "Fully booked"}`);
+  }
   Haptics.select();
-  Object.assign(state, { date, time });
-  drawPick(first);
-  renderPick();
+  state.view = date;
+  $("calendar").querySelectorAll(".day").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.date === date)));
+  renderTimes();
 }
 
-// The gold block showing the client's own cut
-function drawPick(first) {
-  $("calendar").querySelector(".mine")?.remove();
-  $("calendar").querySelectorAll("[data-head]").forEach((h) => h.classList.toggle("picked", h.dataset.head === state.date));
-  const col = state.time && $("calendar").querySelector(`.cal-col[data-date="${state.date}"]`);
-  if (!col) return;
-  const height = (service().duration_minutes / 60) * HOUR;
-  const el = document.createElement("div");
-  el.className = `cal-event mine${height < 30 ? " short" : ""}`;
-  el.style.cssText = `top:${((toMin(state.time) - first * 60) / 60) * HOUR + 1}px;height:${height - 2}px`;
-  el.textContent = height < 30 ? fmtTime(state.time) : `${fmtTime(state.time)} ${service().name}`;
-  col.append(el);
+// Open start times for the chosen day, split into morning, afternoon and evening
+function renderTimes() {
+  const d = day(state.view);
+  if (!d) return;
+  const parts = [["Morning", 0, 720], ["Afternoon", 720, 1020], ["Evening", 1020, 1440]]
+    .map(([name, from, to]) => [name, d.open.filter((t) => toMin(t) >= from && toMin(t) < to)])
+    .filter(([, times]) => times.length);
+  $("times").innerHTML = `
+    <h3 class="times-title">${fmtDate(d.date, { weekday: "long", month: "long", day: "numeric" })}</h3>
+    ${parts.map(([name, times]) => `
+      <p class="times-part">${name}</p>
+      <div class="times" role="group" aria-label="${name}">
+        ${times.map((t) => `<button type="button" class="time" data-time="${t}" data-no-haptic="1" aria-pressed="${d.date === state.date && t === state.time}">${fmtTime(t)}</button>`).join("")}
+      </div>`).join("")}`;
+  $("times").querySelectorAll(".time").forEach((btn) => btn.addEventListener("click", () => {
+    Haptics.select();
+    Object.assign(state, { date: d.date, time: btn.dataset.time });
+    $("times").querySelectorAll(".time").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderPick();
+  }));
 }
 
-/* ---------- time bar ---------- */
+/* ---------- summary bar ---------- */
 function renderPick() {
   $("pickbar").classList.toggle("hidden", !state.time);
   markSteps();
   if (!state.time) return;
-  const open = day(state.date)?.open || [];
-  const i = open.indexOf(state.time);
   const s = service();
   const total = Number(s.price) + (state.loc === "house" ? Number(state.settings.house_call_fee) : 0);
-  $("pickDay").textContent = fmtDate(state.date, { weekday: "long", month: "short", day: "numeric" });
-  $("pickTime").textContent = `${fmtTime(state.time)} – ${fmtTime(fromMin(toMin(state.time) + s.duration_minutes))}`;
-  $("earlier").disabled = i <= 0;
-  $("later").disabled = i < 0 || i === open.length - 1;
+  $("pickCut").textContent = `${s.name}${state.loc === "house" ? ", house call" : ""}`;
+  $("pickWhen").textContent = `${fmtDate(state.date)}, ${fmtTime(state.time)}`;
   $("continueBtn").textContent = `Continue · ${money(total)}`;
 }
-function nudge(by) {
-  const open = day(state.date).open;
-  state.time = open[open.indexOf(state.time) + by];
-  renderCalendar();
-}
-$("earlier").addEventListener("click", () => nudge(-1));
-$("later").addEventListener("click", () => nudge(1));
 
 $("continueBtn").addEventListener("click", () => {
   if (state.loc === "house" && $("address").value.trim().length < 6) {
@@ -236,10 +210,9 @@ $("continueBtn").addEventListener("click", () => {
   location.href = "confirm.html";
 });
 
-// Rotating the phone or resizing switches between 3 and 7 days
+// Rotating the phone or resizing switches between 5 and 7 days
 wide.addEventListener("change", () => {
   if (!state.days.length) return;
-  const show = state.date || state.days.find((d) => d.open.length)?.date;
-  state.page = show ? Math.floor(state.days.findIndex((d) => d.date === show) / cols()) : 0;
+  showPageOf(state.view);
   renderCalendar();
 });
