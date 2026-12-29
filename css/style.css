@@ -353,3 +353,11 @@ h2 { font-size: 1.25rem; letter-spacing: -.02em; }
 .band p { margin-top: 14px; max-width: 34ch; color: #dfe8da; }
 .band .rating-pill { background: none; padding: 0; border-radius: 0; color: #f4ead2; }
 .portrait-photo { display: block; width: 100%; margin-top: 22px; aspect-ratio: 4 / 5; object-fit: cover; }
+
+/* haircut photos */
+.cuts { margin-top: 24px; }
+.cuts h2 { font-size: 1rem; margin: 0 0 10px; }
+.cuts-row { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-right: -20px; padding-right: 20px; }
+.cuts-row figure { flex: 0 0 42%; margin: 0; scroll-snap-align: start; }
+.cuts-row img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; background: rgba(157, 179, 150, .3); }
+.cuts-row figcaption { margin-top: 6px; font-size: .84rem; font-weight: 600; }
