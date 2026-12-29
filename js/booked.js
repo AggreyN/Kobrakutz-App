@@ -13,7 +13,7 @@ async function load() {
     $("done").innerHTML = `
       <div class="card success stack">
         <svg class="check" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38"/><path d="M26 43l11 11 21-23"/></svg>
-        <h1 class="script" style="font-size:2.6rem;color:var(--sage-800)">You're booked</h1>
+        <h1 class="title">You're booked</h1>
         <p><strong>${esc(b.service)}</strong><br>${fmtDate(b.booking_date, { weekday: "long", month: "long", day: "numeric" })} at ${fmtTime(b.start_time)}</p>
         <p class="notice info">${where}</p>
         <button type="button" class="btn ghost block" id="calBtn">Add to my calendar</button>
