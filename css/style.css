@@ -330,3 +330,26 @@ footer.site a { color: var(--muted); }
 .social-icon { width: 28px; height: 28px; background: currentColor; }
 .social-icon.instagram { -webkit-mask: url("/icons/instagram.svg") center / contain no-repeat; mask: url("/icons/instagram.svg") center / contain no-repeat; }
 .social-icon.tiktok { -webkit-mask: url("/icons/tiktok.svg") center / contain no-repeat; mask: url("/icons/tiktok.svg") center / contain no-repeat; }
+
+/* ==================================================================
+   LOOK UPDATE: flat, left-aligned, cursive only for the logo and signature
+   ================================================================== */
+:root {
+  --radius: 6px;
+  --shadow: none;
+  --scales: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='52' viewBox='0 0 44 52'%3E%3Cpath d='M22 0C32 8 40 17 44 26 40 35 32 44 22 52 12 44 4 35 0 26 4 17 12 8 22 0Z' fill='none' stroke='%23fff' stroke-opacity='.075' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+
+/* page titles */
+.title { font-size: clamp(2rem, 8vw, 2.7rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.05; color: var(--ink); }
+.hero { text-align: left; padding: 22px 0 6px; }
+.hero p { margin-top: 8px; }
+h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+
+/* green band with cobra scales: top of the page on phones, left side on computers */
+.band { background: var(--scales) 0 0 / 44px 52px, var(--sage-800); color: #f1f4ee; margin: -20px -16px 0; padding: 30px 20px 28px; }
+.band h1 { font-size: clamp(2.3rem, 10.4vw, 3rem); font-weight: 800; letter-spacing: -.045em; line-height: 1; text-wrap: balance; }
+.band h1 span { color: #e3c06a; }
+.band p { margin-top: 14px; max-width: 34ch; color: #dfe8da; }
+.band .rating-pill { background: none; padding: 0; border-radius: 0; color: #f4ead2; }
+.portrait-photo { display: block; width: 100%; margin-top: 22px; aspect-ratio: 4 / 5; object-fit: cover; }
