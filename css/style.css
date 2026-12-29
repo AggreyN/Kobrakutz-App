@@ -361,3 +361,22 @@ h2 { font-size: 1.25rem; letter-spacing: -.02em; }
 .cuts-row figure { flex: 0 0 42%; margin: 0; scroll-snap-align: start; }
 .cuts-row img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; background: rgba(157, 179, 150, .3); }
 .cuts-row figcaption { margin-top: 6px; font-size: .84rem; font-weight: 600; }
+
+/* fewer boxes: rows and lines */
+.step, .step.done { width: auto; height: auto; background: none; border-radius: 0; color: var(--gold-deep); font-size: 1.25rem; letter-spacing: -.02em; }
+.choices { gap: 0; border-top: 1px solid var(--sage-200); }
+.choice { background: none; border: 0; border-bottom: 1px solid var(--sage-200); border-radius: 0; padding: 16px 12px; }
+.choice:hover { background: var(--sage-100); }
+.choice[aria-pressed="true"] { background: var(--sage-800); color: #fff; box-shadow: none; }
+.choice[aria-pressed="true"] .meta { color: #d7e3d2; }
+.choice[aria-pressed="true"] .price { color: #e3c06a; }
+.btn, .btn.small { border-radius: 6px; }
+.btn.gold { box-shadow: none; }
+input, select, textarea, .segmented, .notice, .when-box { border-radius: 6px; }
+.segmented { padding: 4px; }
+.segmented button { border-radius: 4px; }
+.segmented button[aria-pressed="true"] { background: var(--sage-800); color: #fff; }
+.item, .tile { border-radius: 6px; }
+details.faq { background: none; border: 0; border-bottom: 1px solid var(--sage-200); border-radius: 0; padding: 4px 0; }
+details.faq + details.faq { margin-top: 0; }
+.good-to-know { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--sage-200); color: var(--muted); font-size: .92rem; }
