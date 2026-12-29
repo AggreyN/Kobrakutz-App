@@ -407,3 +407,9 @@ details.faq + details.faq { margin-top: 0; }
 .pick-sum strong, .pick-sum span { display: block; }
 .pick-sum strong { line-height: 1.25; }
 .pick-sum span { margin-top: 2px; font-size: .86rem; color: var(--muted); }
+
+/* About and quote */
+.quote { text-align: left; font-size: clamp(1.5rem, 6vw, 2rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.signature.script { text-align: left; }
+.socials { justify-content: flex-start; margin-left: -10px; }
+.story-text { padding-top: 24px; }
