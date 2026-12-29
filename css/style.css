@@ -413,3 +413,20 @@ details.faq + details.faq { margin-top: 0; }
 .signature.script { text-align: left; }
 .socials { justify-content: flex-start; margin-left: -10px; }
 .story-text { padding-top: 24px; }
+
+@media (min-width: 960px) {
+  main.book, main.story { max-width: none; padding: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+  .band { position: sticky; top: 59px; height: calc(100vh - 59px); overflow-y: auto; margin: 0; padding: 0; display: grid; align-content: center; }
+  .band-in { padding: 40px clamp(32px, 5vw, 72px); }
+  .band h1 { font-size: clamp(2.5rem, 3.95vw, 4.6rem); }
+  .band p { font-size: 1.08rem; }
+  .band .portrait-photo { max-height: 52vh; }
+  .band .cuts-row { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .story-text .cuts-row { margin-right: 0; padding-right: 0; }
+  .booking, .story-text { width: 100%; max-width: 720px; margin: 0 auto; padding: 14px 40px 48px; }
+  .story-text { padding-top: 48px; }
+  .times { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  main.faq-page { max-width: 1080px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 56px; align-items: start; }
+  main.faq-page .hero { grid-column: 1 / -1; }
+  main.faq-page #contact { position: sticky; top: 84px; }
+}
