@@ -24,7 +24,7 @@ async function init() {
       ${fee ? `<div class="line"><span>House call fee</span><span>${money(fee)}</span></div>` : ""}
       <div class="line total"><span>Total</span><span>${money(Number(s.price) + fee)}</span></div>`;
     $("bookBtn").disabled = false;
-    if (!(await session())) $("bookBtn").textContent = "Sign in to book";
+    if (!(await session())) $("bookBtn").textContent = "Sign in to request";
   } catch (e) {
     $("bookError").textContent = e.message;
   }
@@ -35,7 +35,7 @@ $("bookBtn").addEventListener("click", async () => {
   $("bookError").textContent = "";
   if (!(await session())) { location.href = "account.html?next=confirm"; return; }
   btn.disabled = true;
-  btn.textContent = "Booking...";
+  btn.textContent = "Sending...";
   try {
     const { booking } = await api("/api/bookings", {
       method: "POST",
@@ -51,7 +51,7 @@ $("bookBtn").addEventListener("click", async () => {
     if (e.status === 401 || /name and phone/.test(e.message)) { location.href = "account.html?next=confirm"; return; }
     Haptics.error();
     $("bookError").textContent = e.message;
-    btn.textContent = "Book it";
+    btn.textContent = "Request this time";
     btn.disabled = false;
     if (e.status === 409) { // taken: the only way forward is a new time
       btn.disabled = true;

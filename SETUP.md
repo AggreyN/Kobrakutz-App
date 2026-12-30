@@ -104,14 +104,14 @@ Do this right after deploying, before you share the link.
 2. Enter your name and phone number. An **Admin** button appears.
 3. In **Admin → Hours & setup**:
    - Set your **real weekly hours**. The starting hours are placeholders.
-   - Add **your address**. Clients only see it after they book.
+   - Add **your address**. Clients only see it after you approve their cut.
    - Check the service lengths (45 / 30 / 15 minutes) and change them if you're faster or slower.
 
 ## 7. Test it like a client
 
 1. In a private browser window, book a cut using a different email.
-2. Check that the time now shows **Booked** on the Book page.
-3. In Admin, tap **Done** on that booking, then go back to the client account and leave a review.
+2. Check that the time is gone from the Book page, and that the client account says **Waiting for Kobra** with no address.
+3. In Admin, tap **Approve**. The client account now shows the address. Then tap **Done** on that booking, then go back to the client account and leave a review.
 
 ## 8. Share it
 
@@ -123,6 +123,7 @@ Do this right after deploying, before you share the link.
 
 ## Day-to-day
 
+- **Approve or decline new requests** at the top of Admin. You get an email for each one. The time is held while it waits, and the client only sees your address after you approve.
 - Tap **Done** after every cut. That's what lets clients review it and what counts toward your earnings stats.
 - Tap **No-show** when someone doesn't come.
 - Block days off in **Hours & setup**. Holidays and the day before them are blocked automatically.
@@ -152,6 +153,7 @@ The app collects every client's phone number now. To switch sign-in codes from e
 | Admin page says "Admins only" | Sign out, sign in again with an emailed code as exactly kobrakutzzz@gmail.com, and check `ADMIN_EMAIL` in Vercel. |
 | `permission denied` in Vercel logs | The `grant` lines in `schema.sql` didn't run. Run that part again in the SQL Editor. |
 | Two people got the same time, someone has more cuts than your limit, or hours say "Run the newest supabase/update file" | You set up the database before the latest update. Run `supabase/update-3.sql` once in the SQL Editor. It includes the older updates. |
+| Booking or My cuts says "Could not..." right after an update | Run `supabase/update-4.sql` once in the SQL Editor. It adds the approval step to the database. |
 | "Admin is locked" | Turn **Confirm email** back on (step 4d). |
 | A new page or folder gives a 404 online | Add it to `.vercelignore`. Only files listed there go on the site. |
 | Code changes don't show on your phone | Close the app fully and reopen it. |

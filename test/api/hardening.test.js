@@ -1,7 +1,7 @@
 // From the full security update, December 27 2026
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN, admin, book, browser, call, db, openTimes, reset, signIn } from "./helpers.js";
+import { ADMIN, admin, approve, book, browser, call, db, openTimes, reset, signIn } from "./helpers.js";
 
 let owner, user, times;
 before(async () => {
@@ -89,7 +89,7 @@ test("booking and cancelling over and over stops at 10 an hour", async () => {
 });
 
 test("the dashboard is right past 1,000 bookings", async () => {
-  await book(user, times[0]);
+  await approve(owner, (await book(user, times[0])).body.booking.id);
   const cut = (i) => ({
     user_id: user.id, service_id: 1, price: 25, total_price: 25, status: "completed",
     booking_date: new Date(Date.UTC(2024, 0, 1 + Math.floor(i / 10))).toISOString().slice(0, 10), start_time: `${10 + (i % 10)}:00`, end_time: `${10 + (i % 10)}:45`,

@@ -1,7 +1,7 @@
 // The six launch blockers from the December 2026 review (the third is in test/unit/deploy.test.js)
 import { test, describe, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN, admin, book, browser, call, db, emailsTo, mail, openTimes, reset, signIn } from "./helpers.js";
+import { ADMIN, admin, approve, book, browser, call, db, emailsTo, mail, openTimes, reset, signIn } from "./helpers.js";
 
 const HOME = "123 Secret Home St";
 let owner, intruder, times;
@@ -22,10 +22,12 @@ beforeEach(async () => { await reset(); times = await openTimes(); });
 const address = async (user) => (await call("me", { token: user.token })).body.shop_address;
 
 describe("1. home address", () => {
-  test("hidden until there's a cut coming up there, and hidden again after cancelling", async () => {
+  test("hidden until Kobra approves a cut there, and hidden again after cancelling", async () => {
     const user = await signIn("address@example.com");
     assert.equal(await address(user), "");
     const { body } = await book(user, times[0]);
+    assert.equal(await address(user), "");
+    assert.equal((await approve(owner, body.booking.id)).status, 200);
     assert.equal(await address(user), HOME);
     assert.equal((await call("bookings", { method: "PATCH", token: user.token, body: { id: body.booking.id } })).status, 200);
     assert.equal(await address(user), "");
@@ -34,6 +36,7 @@ describe("1. home address", () => {
     const user = await signIn("address2@example.com");
     const house = await book(user, times[0], { location_type: "house", address: "9 Elm Street" });
     assert.equal(house.status, 200);
+    await approve(owner, house.body.booking.id);
     assert.equal(await address(user), "");
     const shop = await book(user, times[1]);
     await admin(owner, { action: "set_status", id: shop.body.booking.id, status: "completed" });
@@ -79,6 +82,7 @@ describe("5. clients hear about cancellations", () => {
   beforeEach(async () => {
     user = await signIn("cancelled@example.com", "Jordan Smith");
     id = (await book(user, times[0])).body.booking.id;
+    await approve(owner, id);
     mail.sent.length = 0;
   });
 

@@ -1,4 +1,4 @@
-// POST  /api/bookings -> book { service_id, date, start_time, location_type, address, notes }
+// POST  /api/bookings -> ask for a cut (it waits for Kobra's approval) { service_id, date, start_time, location_type, address, notes }
 // PATCH /api/bookings -> cancel your booking { id }
 import { db } from "../lib/supabase.js";
 import { route, check, body, oneLine, toId, HttpError } from "../lib/http.js";
@@ -60,15 +60,18 @@ export default route({
     const booking = check(inserted, "Could not save your booking");
 
     const when = `${prettyDate(booking.booking_date)} at ${prettyTime(booking.start_time)}`;
-    const where = house ? `House call: ${address}` : (ctx.settings.shop_address ? `At: ${ctx.settings.shop_address}` : "At Kobra's place (address in the app)");
+    const where = house ? `House call: ${address}` : "At Kobra's place";
+    // The address is private: it's only sent once Kobra approves (see approve in admin.js)
+    const next = house ? "You'll get an email when Kobra confirms it." : "You'll get an email with the address when Kobra confirms it.";
+    const site = process.env.VERCEL_PROJECT_PRODUCTION_URL;
     await Promise.all([
-      sendMail(user.email, `You're booked: ${service.name}, ${when}`,
-        `Hi ${profile.full_name.split(" ")[0]},\n\nYou're booked for a ${service.name} on ${when}.\n${where}\nTotal: $${booking.total_price} (Cash, Cash App, or Zelle)\n\nNeed to cancel? Open the app and go to My cuts.\n\nKobrakutz`),
-      sendMail(process.env.ADMIN_EMAIL, `New booking: ${profile.full_name}, ${when}`,
-        `${profile.full_name} booked a ${service.name} on ${when}.\n${where}\nPhone: ${profile.phone}\nEmail: ${user.email}\nTotal: $${booking.total_price}${booking.notes ? `\nNotes: ${booking.notes}` : ""}`),
+      sendMail(user.email, `Request sent: ${service.name}, ${when}`,
+        `Hi ${profile.full_name.split(" ")[0]},\n\nKobra got your request for a ${service.name} on ${when}. That time is held for you, but it isn't confirmed yet. ${next}\n\n${where}\nTotal: $${booking.total_price} (Cash, Cash App, or Zelle)\n\nNeed to cancel? Open the app and go to My cuts.\n\nKobrakutz`),
+      sendMail(process.env.ADMIN_EMAIL, `Approve? ${profile.full_name}, ${when}`,
+        `${profile.full_name} wants a ${service.name} on ${when}.\n${where}\nPhone: ${profile.phone}\nEmail: ${user.email}\nTotal: $${booking.total_price}${booking.notes ? `\nNotes: ${booking.notes}` : ""}\n\nThey can't see your address until you approve. Approve or decline: ${site ? `https://${site}/admin.html` : "open the app and go to Admin"}`),
     ]);
 
-    return { booking, shop_address: house ? null : ctx.settings.shop_address || "" };
+    return { booking };
   },
 
   PATCH: async (req) => {
@@ -77,7 +80,8 @@ export default route({
     const booking = check(await db.from("bookings").select("*, services(name)").eq("id", toId(id)).eq("user_id", user.id).maybeSingle());
     if (!booking || booking.status !== "booked") throw new HttpError(404, "Booking not found.");
     const ctx = await loadContext(booking.booking_date, booking.booking_date);
-    if (minutesUntil(booking.booking_date, booking.start_time) < Number(ctx.settings.cancel_hours) * 60) {
+    // A request Kobra hasn't approved can be taken back any time
+    if (booking.approved && minutesUntil(booking.booking_date, booking.start_time) < Number(ctx.settings.cancel_hours) * 60) {
       throw new HttpError(400, `Cuts can't be cancelled in the app less than ${ctx.settings.cancel_hours} hours before. Text Kobra instead.`);
     }
     check(await db.from("bookings").update({ status: "cancelled" }).eq("id", booking.id), "Could not cancel");

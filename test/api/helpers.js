@@ -49,6 +49,7 @@ export async function openTimes() {
 export const book = (user, time, extra = {}) =>
   call("bookings", { method: "POST", token: user.token, body: { service_id: 1, location_type: "shop", ...time, ...extra } });
 export const admin = (user, body) => call("admin", { method: "POST", token: user.token, body });
+export const approve = (owner, id) => admin(owner, { action: "approve", id });
 export const emailsTo = (address) => mail.sent.filter((m) => m.to === address);
 export async function reset() {
   mail.sent.length = 0;

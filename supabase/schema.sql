@@ -49,6 +49,8 @@ create table if not exists bookings (
   notes text,
   status text not null default 'booked'
     check (status in ('booked', 'completed', 'cancelled', 'no_show')),
+  -- false = a request waiting for Kobra. It holds the time, but the client can't see the address yet.
+  approved boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index if not exists bookings_date_idx on bookings (booking_date);

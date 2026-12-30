@@ -99,6 +99,7 @@ $("editForm").addEventListener("submit", async (e) => {
 
 /* ---------- dashboard ---------- */
 function statusChip(b) {
+  if (b.status === "booked" && !b.approved) return `<span class="chip">${b.upcoming ? "Waiting for Kobra" : "Not confirmed"}</span>`;
   if (b.upcoming) return '<span class="chip gold">Booked</span>';
   return { completed: '<span class="chip ok">Done</span>', cancelled: '<span class="chip">Cancelled</span>', no_show: '<span class="chip bad">Missed</span>', booked: '<span class="chip">Past</span>' }[b.status] || "";
 }
@@ -124,16 +125,16 @@ function renderDashboard() {
   const past = me.bookings.filter((b) => !b.upcoming);
 
   $("upcoming").innerHTML = upcoming.length ? upcoming.map((b) => {
-    const canCancel = minutesUntil(b.booking_date, b.start_time) >= me.cancel_hours * 60;
-    const where = b.location_type === "house" ? `House call · ${esc(b.address)}` : (me.shop_address ? esc(me.shop_address) : "Kobra's place (he'll text the address)");
+    const canCancel = !b.approved || minutesUntil(b.booking_date, b.start_time) >= me.cancel_hours * 60;
+    const where = b.location_type === "house" ? `House call · ${esc(b.address)}` : !b.approved ? "Kobra's place. You'll get the address once he confirms." : (me.shop_address ? esc(me.shop_address) : "Kobra's place (he'll text the address)");
     return `<div class="item">
       <div class="spread"><span class="when">${fmtDate(b.booking_date, { weekday: "long", month: "short", day: "numeric" })} · ${fmtTime(b.start_time)}</span>${statusChip(b)}</div>
       <p>${esc(b.service)} · <strong>${money(b.total_price)}</strong></p>
       <p class="muted small">${where}</p>
       <div class="actions">
-        <button class="btn ghost small" type="button" data-cal="${b.id}">Add to calendar</button>
+        ${b.approved ? `<button class="btn ghost small" type="button" data-cal="${b.id}">Add to calendar</button>
         <a class="btn gold small" href="${cashAppUrl(b.total_price)}" target="_blank" rel="noopener">Cash App</a>
-        <button class="btn ghost small" type="button" data-zelle>Zelle</button>
+        <button class="btn ghost small" type="button" data-zelle>Zelle</button>` : ""}
         ${canCancel
           ? `<button class="btn danger small" type="button" data-cancel="${b.id}">Cancel</button>`
           : `<a class="btn ghost small" href="sms:${phoneLink(KK.PHONE)}">Text Kobra to change</a>`}

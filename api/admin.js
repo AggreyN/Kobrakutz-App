@@ -23,15 +23,17 @@ async function overview() {
   const today = now.date;
   const [profiles, bookings, reviews] = await Promise.all([
     allRows(() => db.from("profiles").select("id, full_name, created_at, last_seen_at").order("id")).then((r) => check(r)),
-    allRows(() => db.from("bookings").select("id, user_id, booking_date, start_time, end_time, status, location_type, address, total_price, notes, services(name), profiles(full_name, phone, email)")
+    allRows(() => db.from("bookings").select("id, user_id, booking_date, start_time, end_time, status, location_type, address, approved, total_price, notes, services(name), profiles(full_name, phone, email)")
       .order("booking_date").order("start_time").order("id")).then((r) => check(r)),
     allRows(() => db.from("reviews").select("rating, hidden, created_at").order("id")).then((r) => check(r)),
   ]);
 
   const minutesAgo = (iso) => (Date.now() - new Date(iso).getTime()) / 60000;
-  const active = bookings.filter((b) => b.status !== "cancelled");
+  const active = bookings.filter((b) => b.status !== "cancelled" && b.approved);
+  const cancelled = bookings.filter((b) => b.status === "cancelled" && b.approved); // declined requests don't count
   const completed = bookings.filter((b) => b.status === "completed");
-  const upcoming = bookings.filter((b) => b.status === "booked" && b.booking_date >= today);
+  const ahead = bookings.filter((b) => b.status === "booked" && b.booking_date >= today);
+  const upcoming = ahead.filter((b) => b.approved);
   const monthKey = today.slice(0, 7);
   const sum = (list) => list.reduce((n, b) => n + Number(b.total_price), 0);
   const ratings = reviews.map((r) => r.rating);
@@ -50,9 +52,10 @@ async function overview() {
   for (const b of active) { const h = Number(b.start_time.slice(0, 2)); hourCounts[h] = (hourCounts[h] || 0) + 1; }
   const busiestHour = Object.entries(hourCounts).sort((a, b) => b[1] - a[1])[0];
 
-  const finished = bookings.filter((b) => ["completed", "no_show"].includes(b.status) || (b.status === "cancelled"));
+  const finished = bookings.filter((b) => ["completed", "no_show"].includes(b.status)).concat(cancelled);
   return {
     today,
+    requests: ahead.filter((b) => !b.approved),
     todayBookings: upcoming.filter((b) => b.booking_date === today),
     nextBookings: upcoming.filter((b) => b.booking_date > today).slice(0, 8),
     stats: {
@@ -64,9 +67,9 @@ async function overview() {
       bookingsTotal: active.length,
       upcoming: upcoming.length,
       completed: completed.length,
-      cancelled: bookings.filter((b) => b.status === "cancelled").length,
+      cancelled: cancelled.length,
       noShows: bookings.filter((b) => b.status === "no_show").length,
-      cancelRate: finished.length ? Math.round((bookings.filter((b) => b.status === "cancelled").length / finished.length) * 100) : 0,
+      cancelRate: finished.length ? Math.round((cancelled.length / finished.length) * 100) : 0,
       repeatClients: Object.values(completed.reduce((m, b) => ((m[b.user_id] = (m[b.user_id] || 0) + 1), m), {})).filter((n) => n > 1).length,
       revenueEarned: sum(completed),
       revenueThisMonth: sum(completed.filter((b) => b.booking_date.startsWith(monthKey))),
@@ -84,7 +87,7 @@ async function overview() {
 
 async function listBookings(scope) {
   const today = nowInTZ().date;
-  let q = db.from("bookings").select("id, booking_date, start_time, end_time, status, location_type, address, total_price, notes, created_at, services(name), profiles(full_name, phone, email)");
+  let q = db.from("bookings").select("id, booking_date, start_time, end_time, status, location_type, address, approved, total_price, notes, created_at, services(name), profiles(full_name, phone, email)");
   q = scope === "past"
     ? q.or(`booking_date.lt.${today},status.neq.booked`).order("booking_date", { ascending: false }).order("start_time", { ascending: false }).limit(200)
     : q.gte("booking_date", today).eq("status", "booked").order("booking_date").order("start_time");
@@ -134,13 +137,36 @@ async function setup() {
 
 // ---------- actions ----------
 const actions = {
+  // Confirms a request. Only now does the client get your address (by email and in My cuts).
+  async approve({ id }) {
+    const approved = check(await db.from("bookings").update({ approved: true })
+      .eq("id", toId(id)).eq("status", "booked").eq("approved", false)
+      .select("booking_date, start_time, location_type, address, total_price, services(name), profiles(full_name, email)").maybeSingle(), "Could not approve");
+    if (!approved) { // a double tap is fine; a request the client just cancelled isn't
+      const now = check(await db.from("bookings").select("status").eq("id", toId(id)).maybeSingle(), "Could not load booking");
+      if (now?.status === "booked") return {};
+      throw new HttpError(409, "That request was cancelled. Refresh to see what's left.");
+    }
+    if (minutesUntil(approved.booking_date, approved.start_time) < 0) return {};
+    const { shop_address } = await getSettings();
+    const what = `${approved.services?.name || "cut"} on ${prettyDate(approved.booking_date)} at ${prettyTime(approved.start_time)}`;
+    const where = approved.location_type === "house" ? `House call: ${approved.address}`
+      : shop_address ? `At: ${shop_address}` : "At Kobra's place. Kobra will text you the address.";
+    const first = (approved.profiles?.full_name || "there").split(" ")[0];
+    const emailed = await sendMail(approved.profiles?.email, `You're booked: ${what}`,
+      `Hi ${first},\n\nKobra confirmed your ${what}.\n${where}\nTotal: $${approved.total_price} (Cash, Cash App, or Zelle)\n\nNeed to cancel? Open the app and go to My cuts.\n\nKobrakutz`);
+    return { emailed };
+  },
+
   async set_status({ id, status }) {
     if (!["booked", "completed", "cancelled", "no_show"].includes(status)) throw new HttpError(400, "Unknown status");
-    const before = check(await db.from("bookings").select("status, booking_date, start_time, services(name), profiles(full_name, email)")
+    const before = check(await db.from("bookings").select("status, approved, booking_date, start_time, services(name), profiles(full_name, email)")
       .eq("id", toId(id)).maybeSingle(), "Could not load booking");
     if (!before) throw new HttpError(404, "Booking not found.");
+    if (!before.approved && status === "booked" && before.status === "booked") throw new HttpError(400, "Approve this request instead.");
+    // Any change except cancelling also approves it: you did the cut, or you put it back on.
     // Matching the old status too means a double tap can't email the client twice
-    const result = await db.from("bookings").update({ status }).eq("id", toId(id)).eq("status", before.status).select("id");
+    const result = await db.from("bookings").update(status === "cancelled" ? { status } : { status, approved: true }).eq("id", toId(id)).eq("status", before.status).select("id");
     if (["23P01", "40P01"].includes(result.error?.code)) throw new HttpError(409, "Another booking has that time now.");
     const changed = check(result, "Could not update booking").length > 0 && status !== before.status;
 
@@ -151,9 +177,9 @@ const actions = {
     const what = `${before.services?.name || "cut"} on ${prettyDate(before.booking_date)} at ${prettyTime(before.start_time)}`;
     const first = (before.profiles?.full_name || "there").split(" ")[0];
     const emailed = await sendMail(before.profiles?.email,
-      cancelled ? `Cancelled: your ${what}` : `Back on: your ${what}`,
+      cancelled ? `${before.approved ? "Cancelled" : "Not confirmed"}: your ${what}` : `Back on: your ${what}`,
       cancelled
-        ? `Hi ${first},\n\nKobra had to cancel your ${what}. You don't need to do anything.\n\nWant another time? Open the app and book a new one.\n\nKobrakutz`
+        ? `Hi ${first},\n\n${before.approved ? `Kobra had to cancel your ${what}.` : `Kobra can't take your ${what}.`} You don't need to do anything.\n\nWant another time? Open the app and book a new one.\n\nKobrakutz`
         : `Hi ${first},\n\nYour ${what} is back on. See you then.\n\nCan't make it? Open the app and go to My cuts.\n\nKobrakutz`);
     return { emailed };
   },

@@ -67,7 +67,8 @@ function ago(iso) {
   return d < 30 ? `${d} day${d === 1 ? "" : "s"} ago` : new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function statusChip(status) {
+function statusChip({ status, approved }) {
+  if (status === "booked" && !approved) return '<span class="chip bad">Needs your OK</span>';
   return { booked: '<span class="chip gold">Booked</span>', completed: '<span class="chip ok">Done</span>', cancelled: '<span class="chip">Cancelled</span>', no_show: '<span class="chip bad">No-show</span>' }[status];
 }
 
@@ -82,13 +83,16 @@ function bookingCard(b) {
   const where = b.location_type === "house"
     ? `House call · <a href="https://maps.google.com/?q=${encodeURIComponent(b.address || "")}" target="_blank" rel="noopener">${esc(b.address)}</a>`
     : "At your place";
-  const actions = b.status === "booked"
+  const actions = b.status === "booked" && !b.approved
+    ? `<button class="btn gold small" data-approve="${b.id}">Approve</button>
+       <button class="btn danger small" data-status="cancelled" data-request="1" data-id="${b.id}">Decline</button>`
+    : b.status === "booked"
     ? `<button class="btn small" data-status="completed" data-id="${b.id}">Done</button>
        <button class="btn ghost small" data-status="no_show" data-id="${b.id}">No-show</button>
        <button class="btn danger small" data-status="cancelled" data-id="${b.id}">Cancel</button>`
     : `<button class="btn ghost small" data-status="booked" data-id="${b.id}">Reopen</button>`;
   return `<div class="item">
-    <div class="spread"><span class="when">${fmtDate(b.booking_date)} · ${fmtTime(b.start_time)}–${fmtTime(b.end_time)}</span>${statusChip(b.status)}</div>
+    <div class="spread"><span class="when">${fmtDate(b.booking_date)} · ${fmtTime(b.start_time)}–${fmtTime(b.end_time)}</span>${statusChip(b)}</div>
     <p style="margin-top:4px"><strong>${esc(p.full_name || "Client")}</strong> · ${esc(b.services?.name)} · <strong>${money(b.total_price)}</strong></p>
     <p class="muted small">${where}${p.phone ? ` · ${esc(p.phone)}` : ""}</p>
     ${b.notes ? `<p class="small" style="margin-top:6px">“${esc(b.notes)}”</p>` : ""}
@@ -96,12 +100,20 @@ function bookingCard(b) {
   </div>`;
 }
 
+// ". Client emailed." or a nudge to text them if the email didn't go out
+const emailNote = ({ emailed }) => (emailed === true ? ". Client emailed." : emailed === false ? ". Email didn't send, so text them." : "");
+
 function wireStatusButtons(reload) {
+  panel.querySelectorAll("[data-approve]").forEach((btn) => btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    await act({ action: "approve", id: Number(btn.dataset.approve) }, (r) => `Approved${emailNote(r)}`);
+    reload();
+  }));
   panel.querySelectorAll("[data-status]").forEach((btn) => btn.addEventListener("click", async () => {
     const labels = { completed: "Marked done", no_show: "Marked no-show", cancelled: "Cancelled", booked: "Reopened" };
     const status = btn.dataset.status;
-    if (status === "cancelled" && !confirm("Cancel this cut? If it's still coming up, the client gets an email.")) return;
-    const message = ({ emailed }) => labels[status] + (emailed === true ? ". Client emailed." : emailed === false ? ". Email didn't send, so text them." : "");
+    if (status === "cancelled" && !confirm(btn.dataset.request ? "Decline this request? The client gets an email." : "Cancel this cut? If it's still coming up, the client gets an email.")) return;
+    const message = (r) => (btn.dataset.request ? "Declined" : labels[status]) + emailNote(r);
     if (await act({ action: "set_status", id: Number(btn.dataset.id), status }, message)) reload();
   }));
 }
@@ -125,6 +137,9 @@ async function overview() {
   const s = d.stats;
   const hourLabel = s.busiestHour == null ? "–" : fmtTime(`${s.busiestHour}:00`).replace(":00", "");
   panel.innerHTML = `
+    ${d.requests.length ? `<div class="card" style="margin-bottom:16px"><h2>Waiting for your OK</h2>
+      <p class="muted small" style="margin:4px 0 10px">They can't see your address until you approve.</p>
+      <div class="list">${d.requests.map(bookingCard).join("")}</div></div>` : ""}
     <div class="tiles">
       <div class="tile feature"><div class="num">${s.upcoming}</div><div class="lbl">Upcoming cuts</div></div>
       <div class="tile"><div class="num">${money(s.revenueThisMonth)}</div><div class="lbl">Earned this month · ${money(s.revenueBooked)} booked ahead</div></div>
@@ -304,7 +319,7 @@ async function setup() {
     <section class="card stack section" aria-labelledby="setTitle">
       <h2 id="setTitle">Booking rules</h2>
       <form id="settingsForm" class="stack">
-        <div><label for="sAddr">Your address (only shown to clients after they book)</label><input id="sAddr" name="shop_address" value="${esc(settings.shop_address || "")}" placeholder="Street, apt, city"></div>
+        <div><label for="sAddr">Your address (only shown to clients after you approve their cut)</label><input id="sAddr" name="shop_address" value="${esc(settings.shop_address || "")}" placeholder="Street, apt, city"></div>
         <div class="row">
           <div style="flex:1;min-width:150px"><label for="sFee">House call fee ($)</label><input id="sFee" name="house_call_fee" type="number" min="0" value="${settings.house_call_fee}"></div>
           <div style="flex:1;min-width:150px"><label for="sCancel">Cancel up to (hours before)</label><input id="sCancel" name="cancel_hours" type="number" min="0" value="${settings.cancel_hours}"></div>

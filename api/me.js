@@ -17,7 +17,7 @@ export default route({
     const user = await requireUser(req);
     const profile = await ensureProfile(user);
     const [bookings, reviews, settings] = await Promise.all([
-      db.from("bookings").select("id, booking_date, start_time, end_time, status, location_type, address, total_price, notes, services(name)")
+      db.from("bookings").select("id, booking_date, start_time, end_time, status, location_type, address, approved, total_price, notes, services(name)")
         .eq("user_id", user.id).order("booking_date", { ascending: false }).order("start_time", { ascending: false }),
       db.from("reviews").select("booking_id, rating").eq("user_id", user.id),
       getSettings(),
@@ -30,8 +30,8 @@ export default route({
       upcoming: b.status === "booked" && b.booking_date >= today,
       review: reviewed.get(b.id) ?? null,
     }));
-    // This is a home address: only send it to someone with a cut coming up there
-    const visiting = mine.some((b) => b.upcoming && b.location_type === "shop");
+    // This is a home address: only send it to someone with an approved cut coming up there
+    const visiting = mine.some((b) => b.upcoming && b.approved && b.location_type === "shop");
     return {
       profile,
       isAdmin: isAdmin(user),
